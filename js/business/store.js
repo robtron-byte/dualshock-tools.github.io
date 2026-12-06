@@ -133,9 +133,41 @@ export function controllerProfit(c) {
   return (c.sellPrice || 0) - (c.buyPrice || 0) - (c.partsCost || 0);
 }
 
-export function controllerTitle(c) {
-  return `#${c.nr} ${c.model || 'Controller'}${c.color ? ' · ' + c.color : ''}`;
+// ---------- Automatischer Controller-Name ----------
+// Name = Modell + Farbe ("DualSense Weiß"), dazu fortlaufende Nummer und
+// die letzten 4 Zeichen der Seriennummer, z. B. "#12 DualSense Weiß · 1407".
+
+export function controllerName(c) {
+  return [c?.model || 'Controller', c?.color].filter(Boolean).join(' ');
 }
+
+export function serialTail(c) {
+  const s = String(c?.serial || '').replace(/[^a-z0-9]/gi, '');
+  return s.length >= 4 ? s.slice(-4).toUpperCase() : '';
+}
+
+export function controllerTitle(c) {
+  const tail = serialTail(c);
+  return `#${c.nr} ${controllerName(c)}${tail ? ' · ' + tail : ''}`;
+}
+
+// Farb-Icon passend zur eingetragenen Farbe (freie Eingaben werden zugeordnet, sonst Weiß).
+const COLOR_ICONS = [
+  ['camo', /camo|tarn/i],
+  ['schwarz', /schwarz|black|midnight/i],
+  ['weiss', /wei(ß|ss)|white/i],
+  ['silber', /silber|silver|chrom|grau|grey|gray/i],
+  ['rot', /\brot|red/i],
+  ['blau', /blau|blue/i],
+  ['lila', /lila|violett|purple/i],
+  ['pink', /pink|rosa/i],
+];
+export function colorKey(c) {
+  const s = c?.color || '';
+  for (const [k, re] of COLOR_ICONS) if (re.test(s)) return k;
+  return 'weiss';
+}
+export const controllerIcon = c => `images/ctrl-${colorKey(c)}.png`;
 
 export function findBySerial(serial) {
   if (!serial) return null;
