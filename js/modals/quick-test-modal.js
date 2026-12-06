@@ -3,6 +3,7 @@
 import { l } from '../translations.js';
 import { la } from '../utils.js';
 import { Storage } from '../storage.js';
+import { bridge } from '../business/bridge.js';
 import { addIcons } from './quick-test/utils.js';
 import { UsbTest } from './quick-test/usb-test.js';
 import { ButtonsTest } from './quick-test/buttons-test.js';
@@ -759,6 +760,11 @@ export class QuickTestModal {
       $summary.text(summaryText);
       $summary.attr('class', totalProcessed === numTests ? 'text-success' : 'text-info');
     }
+
+    // Ergebnisse an den Business-Teil melden (Reparatur-Modus speichert sie)
+    const tests = {};
+    activeTests.forEach(test => { tests[test] = this.state[test]; });
+    bridge.emit('quicktest', { tests, skipped: [...this.state.skippedTests] });
   }
 }
 

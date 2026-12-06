@@ -5,11 +5,36 @@
 // über einen Adapter. Für eine Online-Datenbank später nur ADAPTER austauschen.
 
 import { LocalAdapter } from './db-local.js';
+import { MemoryAdapter } from './db-memory.js';
 import {
   deriveKey, exportKey, importKey, encryptJson, decryptJson, randomBytes, toB64, KDF_ITERATIONS,
 } from './crypto.js';
 
-const ADAPTER = LocalAdapter;
+let ADAPTER = LocalAdapter;
+
+// Prüft, ob der Browser die Datenbank erlaubt. Sonst: Vorschau-Modus im Speicher.
+export async function initStorage() {
+  try {
+    if (!window.indexedDB) throw new Error('kein IndexedDB');
+    await Promise.race([
+      LocalAdapter.probe(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000)),
+    ]);
+    ADAPTER = LocalAdapter;
+  } catch (e) {
+    console.warn('Datenbank nicht verfügbar, Vorschau-Modus:', e);
+    ADAPTER = MemoryAdapter;
+  }
+  return ADAPTER.name;
+}
+
+export const isMemoryOnly = () => ADAPTER === MemoryAdapter;
+
+const ss = {
+  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* Vorschau */ } },
+  del(k) { try { sessionStorage.removeItem(k); } catch { /* Vorschau */ } },
+};
 
 const VERIFY_TEXT = 'ds-business-ok';
 const SESSION_KEY = 'bz.sessionKey';
@@ -71,31 +96,31 @@ export async function unlockWithPassword(password) {
 }
 
 export async function unlockFromSession() {
-  const raw = sessionStorage.getItem(SESSION_KEY);
+  const raw = ss.get(SESSION_KEY);
   if (!raw) return false;
   try {
     const k = await importKey(raw);
     if (!(await checkKey(k))) {
-      sessionStorage.removeItem(SESSION_KEY);
+      ss.del(SESSION_KEY);
       return false;
     }
     await useKey(k);
     return true;
   } catch {
-    sessionStorage.removeItem(SESSION_KEY);
+    ss.del(SESSION_KEY);
     return false;
   }
 }
 
 async function useKey(k) {
   key = k;
-  sessionStorage.setItem(SESSION_KEY, await exportKey(k));
+  ss.set(SESSION_KEY, await exportKey(k));
   await loadAll();
 }
 
 export function lockSession() {
   key = null;
-  sessionStorage.removeItem(SESSION_KEY);
+  ss.del(SESSION_KEY);
   cache.forEach(m => m.clear());
 }
 
@@ -117,7 +142,7 @@ export async function changePassword(oldPassword, newPassword) {
   await ADAPTER.setMeta('kdf', { salt, iterations: KDF_ITERATIONS });
   await ADAPTER.setMeta('verifier', await encryptJson(k, VERIFY_TEXT));
   key = k;
-  sessionStorage.setItem(SESSION_KEY, await exportKey(k));
+  ss.set(SESSION_KEY, await exportKey(k));
   return true;
 }
 

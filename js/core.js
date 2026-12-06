@@ -18,6 +18,7 @@ import {
 import { show_calibration_history_modal } from './modals/calibration-history-modal.js';
 import { FinetuneHistory } from './finetune-history.js';
 import * as theme from './theme.js'
+import { initBusiness, bridge } from './business/index.js';
 
 // Application State - manages app-wide state and UI
 const app = {
@@ -53,6 +54,7 @@ let controller = null;
 
 function gboot() {
   app.gu = crypto.randomUUID();
+  bridge.getController = () => controller;
 
   async function initializeApp() {
     window.addEventListener("error", (event) => {
@@ -112,6 +114,9 @@ function gboot() {
       // Prevent the default browser behavior (logging to console, again)
       event.preventDefault();
     });
+
+    // Passwort-Sperre: erst nach dem Entsperren startet das Tool
+    await initBusiness();
 
     await loadAllTemplates();
 
@@ -338,6 +343,18 @@ async function continue_connection({data, device}) {
     Storage.lastConnectedController.set(lastConnectedInfo);
     updateLastConnectedInfo();
 
+    // Business-Teil informieren (Controller-Datenbank, Reparatur-Modus)
+    const infoValue = (...keys) => info.infoItems?.find(it => keys.map(k => l(k)).includes(it.key))?.value;
+    bridge.emit('connected', {
+      model,
+      deviceName,
+      serialNumber,
+      boardModel: lastConnectedInfo.boardModel || null,
+      color: lastConnectedInfo.color || null,
+      firmware: infoValue("FW Build Date", "Build Date", "SW Version") || null,
+      isClone,
+    });
+
     // Initialize SVG controller based on model
     await init_svg_controller(model);
     if (model === "DS5_Edge") {
@@ -431,6 +448,7 @@ async function disconnect() {
 
   await controller.disconnect();
   controller = null; // Tear everything down
+  bridge.emit('disconnected');
   close_all_modals();
   $("#offlinebar").show();
   $("#onlinebar").hide();
@@ -1205,8 +1223,16 @@ async function flash_all_changes() {
   const edgeProgressModal = isEdge ? bootstrap.Modal.getOrCreateInstance('#edgeProgressModal') : null;
   edgeProgressModal?.show();
 
-  const result = await controller.flash(progressCallback);
+  let result;
+  try {
+    result = await controller.flash(progressCallback);
+  } catch (e) {
+    edgeProgressModal?.hide();
+    bridge.emit('flashed', { success: false });
+    throw e;
+  }
   edgeProgressModal?.hide();
+  bridge.emit('flashed', { success: !!result?.success });
 
   if (result?.success) {
     if(result.isHtml) {
@@ -1428,6 +1454,7 @@ window.copyValueToClipboard = copyValueToClipboard;
 window.calibrate_stick_centers = () => calibrate_stick_centers(
   controller,
   (success, message) => {
+    bridge.emit('calibrated', { type: 'center', success, message });
     if (success) {
       resetStickDiagrams();
       infoAlert(message, 2_000);
@@ -1439,7 +1466,10 @@ window.calibrate_stick_centers = () => calibrate_stick_centers(
 window.ds5_finetune = () => ds5_finetune(
   controller,
   { ll_data, rr_data, clear_circularity },
-  (success) => success && switchToRangeMode()
+  (success) => {
+    bridge.emit('calibrated', { type: 'finetune', success });
+    if (success) switchToRangeMode();
+  }
 );
 
 window.openCalibrationHistoryModal = async () => {
@@ -1491,6 +1521,7 @@ window.executeSelectedCenterCalibration = () => {
     auto_calibrate_stick_centers(
       controller,
       (success, message) => {
+        bridge.emit('calibrated', { type: 'center', success, message });
         if (success) {
           resetStickDiagrams();
           infoAlert(message, 2_000);
@@ -1502,6 +1533,7 @@ window.executeSelectedCenterCalibration = () => {
     calibrate_stick_centers(
       controller,
       (success, message) => {
+        bridge.emit('calibrated', { type: 'center', success, message });
         if (success) {
           resetStickDiagrams();
           infoAlert(message, 2_000);
@@ -1533,6 +1565,7 @@ window.executeSelectedRangeCalibration = () => {
     controller,
     { ll_data, rr_data },
     (success, message) => {
+      bridge.emit('calibrated', { type: 'range', success, message });
       resetStickDiagrams();
       if(message) {
         infoAlert(message, 2_000);

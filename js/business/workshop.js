@@ -98,6 +98,7 @@ export function openWorkshop(controllerId = null) {
 export function closeWorkshop() {
   if (!state) return;
   stopMeasure();
+  state.calibOff?.();
   state.offs.forEach(off => off());
   const node = state.node;
   node.classList.remove('open');
@@ -203,11 +204,13 @@ function connectPanel(text) {
     text: noHid
       ? 'Das Verbinden mit dem Controller funktioniert nur am PC oder Mac mit Google Chrome oder Microsoft Edge. Alle anderen Bereiche laufen auch auf dem Handy.'
       : (text || 'Verbinde den Controller mit einem USB-Kabel und klicke auf „Verbinden“. Wähle ihn dann im Browser-Fenster aus.'),
-    body: noHid ? '' : `<button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-connect><i class="fas fa-plug"></i> Verbinden</button>`,
+    body: `${noHid ? '' : '<button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-connect><i class="fas fa-plug"></i> Verbinden</button>'}
+      <button type="button" class="${noHid ? 'bz-btn bz-btn-primary bz-btn-lg' : 'bz-link'}" data-demo><i class="fas fa-flask"></i> Mit Demo-Controller ausprobieren</button>`,
   });
 }
 
 function wireConnect(stage) {
+  stage.querySelector('[data-demo]')?.addEventListener('click', () => bridge.startDemo());
   stage.querySelector('[data-connect]')?.addEventListener('click', async e => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -357,6 +360,7 @@ const RENDER = {
         status: c.status === 'bought' ? 'repair' : c.status,
         checks: { repair: f.done.checked },
       });
+      if (bridge.demo) bridge.demo.repaired = f.done.checked;
       sound('tick');
       go(4);
     });
@@ -390,7 +394,7 @@ const RENDER = {
   },
 
   finetune(stage) {
-    const supported = $('#ds5finetune').css('display') !== 'none';
+    const supported = bridge.demo ? true : $('#ds5finetune').css('display') !== 'none';
     if (!supported) {
       stage.innerHTML = panel({
         icon: 'fa-sliders', title: 'Feinschliff',
@@ -440,6 +444,7 @@ const RENDER = {
           toast('Speichern hat nicht geklappt. Kabel prüfen und nochmal versuchen.', 'warn');
         }
       });
+      if (bridge.demo) { bridge.demoSimulate('flash'); return; }
       try { await window.flash_all_changes?.(); } catch (e) { bridge.emit('flashed', { success: false }); }
     });
   },
@@ -521,9 +526,11 @@ function calibStep(stage, { type, art, title, text, button, run, nextStep, skipp
   });
   stage.querySelector('[data-skip]')?.addEventListener('click', () => go(nextStep));
   stage.querySelector('[data-run]').addEventListener('click', () => {
+    state.calibOff?.();
     const off = bridge.on('calibrated', async d => {
       if (d.type !== type) return;
       off();
+      state.calibOff = null;
       if (!state) return;
       if (d.success) {
         const checks = { [type]: true };
@@ -537,7 +544,8 @@ function calibStep(stage, { type, art, title, text, button, run, nextStep, skipp
         toast('Das hat nicht geklappt. Einfach nochmal versuchen.', 'warn');
       }
     });
-    run();
+    state.calibOff = off;
+    if (bridge.demo) bridge.demoSimulate(type); else run();
   });
 }
 
@@ -594,12 +602,12 @@ function measureStep(stage, next, which) {
       <div class="bz-measure" hidden></div>
       <div class="bz-btn-row center bz-measure-start">
         <button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-measure><i class="fas fa-play"></i> ${existing ? 'Neu messen' : 'Messung starten'}</button>
-        <button type="button" class="bz-btn bz-btn-ghost" data-qt><i class="fas fa-vial"></i> Funktionstest (Tasten, Vibration …)</button>
+        ${bridge.demo ? '' : '<button type="button" class="bz-btn bz-btn-ghost" data-qt><i class="fas fa-vial"></i> Funktionstest (Tasten, Vibration …)</button>'}
       </div>
       ${existing ? '<button type="button" class="bz-link" data-skip>Weiter</button>' : ''}`,
   });
   stage.querySelector('[data-skip]')?.addEventListener('click', () => go(state.step + 1));
-  stage.querySelector('[data-qt]').addEventListener('click', () => {
+  stage.querySelector('[data-qt]')?.addEventListener('click', () => {
     const off = bridge.on('quicktest', async d => {
       if (!state || !ctrl()) return off();
       await patchCtrl({ [isAfter ? 'testsAfter' : 'testsBefore']: d.tests });
@@ -610,6 +618,7 @@ function measureStep(stage, next, which) {
   });
   stage.querySelector('[data-measure]').addEventListener('click', () => {
     stage.querySelector('.bz-measure-start').hidden = true;
+    stage.querySelectorAll('.bz-ws-art, .bz-ws-text, .bz-ok-line, [data-skip]').forEach(n => { n.style.display = 'none'; });
     const box = stage.querySelector('.bz-measure');
     box.hidden = false;
     runMeasurement(box, async result => {
@@ -655,6 +664,7 @@ function runMeasurement(box, onDone) {
   const trail = { left: [], right: [] };
   const m = { raf: 0, timer: 0, phase: 'rest', t0: performance.now() };
   state.measure = m;
+  if (bridge.demo) bridge.demo.phase = 'rest';
 
   box.innerHTML = `
     <div class="bz-measure-head">
@@ -691,7 +701,7 @@ function runMeasurement(box, onDone) {
     const cv = canvases[s];
     const ctx = cv.getContext('2d');
     const W = cv.width, cx = W / 2, cy = W / 2, R = W * 0.38;
-    const dark = document.documentElement.getAttribute('data-bs-theme') !== 'light';
+    const dark = true; // Reparatur-Modus ist immer dunkel
     ctx.clearRect(0, 0, W, W);
     // Grundring
     ctx.lineWidth = 2;
@@ -761,6 +771,7 @@ function runMeasurement(box, onDone) {
       bar.style.width = `${t * 100}%`;
       if (t >= 1) {
         m.phase = 'circle';
+        if (bridge.demo) bridge.demo.phase = 'circle';
         sound('tick');
         box.querySelector('.bz-measure-phase').textContent = 'Schritt 2 von 2';
         box.querySelector('.bz-measure-title').textContent = 'Sticks im Kreis drehen';

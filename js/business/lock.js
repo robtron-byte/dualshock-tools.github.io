@@ -169,10 +169,12 @@ function startIdleTimer() {
 }
 
 export async function requireUnlock() {
-  if (!window.crypto?.subtle || !window.indexedDB) {
+  if (!window.crypto?.subtle) {
     $('#bz-lock-form').innerHTML = '<h1 class="bz-lock-title">Nicht unterstützt</h1><p class="bz-lock-sub">Dieser Browser unterstützt keine sichere Verschlüsselung. Bitte einen aktuellen Browser verwenden (Chrome, Edge, Safari, Firefox) und die Seite über https öffnen.</p>';
     return new Promise(() => {});
   }
+  await db.initStorage();
+  if (db.isMemoryOnly()) document.documentElement.classList.add('bz-memory');
   if (await db.unlockFromSession()) {
     unlocked();
   } else {

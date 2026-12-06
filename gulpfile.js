@@ -33,7 +33,7 @@ const paths = {
       entry: 'js/core.js',
       all: 'js/**/*.js'
     },
-    scss: ['scss/main.scss', 'scss/finetune.scss'],
+    scss: ['scss/main.scss', 'scss/finetune.scss', 'scss/business.scss'],
     html: {
       main: 'index.html',
       templates: 'templates/**/*.html'
@@ -211,6 +211,7 @@ async function html() {
   // Replace script and CSS references
   htmlContent = htmlContent.replace('<script type="module" src="js/core.js"></script>', `<script type="module" src="${jsFile}"></script>`);
   htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/main.css">', '');
+  htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/business.css">', '');
   htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/finetune.css">', `<link rel="stylesheet" href="${cssFile}">`);
 
   // In production, inject bundled assets

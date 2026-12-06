@@ -49,6 +49,11 @@ function reqToPromise(req) {
 export const LocalAdapter = {
   name: 'local',
 
+  async probe() {
+    await openDb();
+    return true;
+  },
+
   async getMeta(k) {
     return tx('meta', 'readonly', store => reqToPromise(store.get(k)).then(r => r?.v ?? null));
   },
