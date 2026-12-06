@@ -1,65 +1,132 @@
-<!-- New calibrate modal -->
-<div class="modal fade" id="calibCenterModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="calibTitle" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
+<!-- Mitte kalibrieren: geführte Schritte mit Animation (IDs werden von calib-center-modal.js benutzt) -->
+<div class="modal fade bz-tool-modal" id="calibCenterModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="calibTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h1 class="modal-title fs-5 ds-i18n" id="calibTitle">Stick center calibration</h1>
-        <button type="button" id="calibCross" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <h1 class="modal-title" id="calibTitle">Mitte kalibrieren</h1>
+        <button type="button" id="calibCross" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
       </div>
       <div class="modal-body">
+        <!-- Fortschritt (vom Skript über .active gesteuert) -->
+        <ol class="bz-steps-dots" id="list-tab" aria-label="Fortschritt">
+          <li id="list-1-calib" class="active"><span>Start</span></li>
+          <li id="list-2-calib"><span>1</span></li>
+          <li id="list-3-calib"><span>2</span></li>
+          <li id="list-4-calib"><span>3</span></li>
+          <li id="list-5-calib"><span>4</span></li>
+          <li id="list-6-calib"><span><i class="fas fa-check"></i></span></li>
+        </ol>
 
-        <div class="row">
-            <div class="col-4">
-                <div class="list-group" id="list-tab">
-                <a class="ds-i18n list-group-item list-group-item-action active" id="list-1-calib">Welcome</a>
-                <a class="ds-i18n list-group-item list-group-item-action" id="list-2-calib">Step 1</a>
-                <a class="ds-i18n list-group-item list-group-item-action" id="list-3-calib">Step 2</a>
-                <a class="ds-i18n list-group-item list-group-item-action" id="list-4-calib">Step 3</a>
-                <a class="ds-i18n list-group-item list-group-item-action" id="list-5-calib">Step 4</a>
-                <a class="ds-i18n list-group-item list-group-item-action" id="list-6-calib">Completed</a>
-                </div>
-            </div>
-            <div class="col-8">
-                <div class="container" id="list-1">
-                    <h4 class="ds-i18n">Welcome to the stick center-calibration wizard!</h4>
-
-                    <p class="ds-i18n">This tool will guide you in re-centering the analog sticks of your controller. It consists of four steps: you will be asked to move both sticks in a direction and release them.</p>
-
-                    <p class="ds-i18n">Please be aware that, <i>once the calibration is running, it cannot be canceled</i>. Do not close this page or disconnect your controller until it is completed.</p>
-
-                    <p class="ds-i18n">Press <b>Start</b> to begin calibration.</p>
-                </div>
-                <div class="container" style="display: none;" id="list-2">
-                    <p class="ds-i18n">Please move both sticks to the <b>top-left corner</b> and release them.</p>
-                    <p class="ds-i18n">When the sticks are back in the center, press <b>Continue</b>.</p>
-                </div>
-                <div class="container" style="display: none;" id="list-3">
-                    <p class="ds-i18n">Please move both sticks to the <b>top-right corner</b> and release them.</p>
-                    <p class="ds-i18n">When the sticks are back in the center, press <b>Continue</b>.</p>
-                </div>
-                <div class="container" style="display: none;" id="list-4">
-                    <p class="ds-i18n">Please move both sticks to the <b>bottom-left corner</b> and release them.</p>
-                    <p class="ds-i18n">When the sticks are back in the center, press <b>Continue</b>.</p>
-                </div>
-                <div class="container" style="display: none;" id="list-5">
-                    <p class="ds-i18n">Please move both sticks to the <b>bottom-right corner</b> and release them.</p>
-                    <p class="ds-i18n">When the sticks are back in the center, press <b>Continue</b>.</p>
-                </div>
-                <div class="container" style="display: none;" id="list-6">
-                    <p class="ds-i18n">Calibration completed successfully!</p>
-                    <p class="ds-i18n">Have a nice day :)</p>
-                </div>
-            </div>
+        <div id="list-1" class="bz-calib-step">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 240 150" class="bz-pad" aria-hidden="true">
+              <path class="bz-pad-body" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+              <path class="bz-pad-touch" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+              <path class="bz-pad-light" d="M83 26L87 62M157 26L153 62"/>
+              <path class="bz-pad-dpad" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+              <circle class="bz-pad-btn" cx="193" cy="42" r="6"/><circle class="bz-pad-btn" cx="193" cy="68" r="6"/><circle class="bz-pad-btn" cx="180" cy="55" r="6"/><circle class="bz-pad-btn" cx="206" cy="55" r="6"/>
+              <rect class="bz-pad-mic" x="112" y="76" width="16" height="5" rx="2.5"/>
+              <circle class="bz-pad-well" cx="86" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-idle" cx="86" cy="86" r="10"/>
+              <circle class="bz-pad-well" cx="154" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-idle" cx="154" cy="86" r="10"/>
+            </svg>
+          </div>
+          <h2 class="bz-calib-title">Sticks neu ausrichten</h2>
+          <ul class="bz-calib-points">
+            <li><i class="fas fa-arrows-up-down-left-right"></i><span>4-mal: beide Sticks in eine Ecke schieben und <b>loslassen</b></span></li>
+            <li><i class="fas fa-hand"></i><span>Danach Finger weg und auf <b>Weiter</b> drücken</span></li>
+            <li><i class="fas fa-plug-circle-exclamation"></i><span>Kabel nicht abziehen, Seite nicht schließen</span></li>
+          </ul>
         </div>
 
+        <div id="list-2" class="bz-calib-step" style="display:none" data-corner="tl">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 240 150" class="bz-pad" aria-hidden="true">
+              <path class="bz-pad-body" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+              <path class="bz-pad-touch" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+              <path class="bz-pad-light" d="M83 26L87 62M157 26L153 62"/>
+              <path class="bz-pad-dpad" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+              <circle class="bz-pad-btn" cx="193" cy="42" r="6"/><circle class="bz-pad-btn" cx="193" cy="68" r="6"/><circle class="bz-pad-btn" cx="180" cy="55" r="6"/><circle class="bz-pad-btn" cx="206" cy="55" r="6"/>
+              <rect class="bz-pad-mic" x="112" y="76" width="16" height="5" rx="2.5"/>
+              <circle class="bz-pad-well" cx="86" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-tl" cx="86" cy="86" r="10"/>
+              <circle class="bz-pad-well" cx="154" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-tl" cx="154" cy="86" r="10"/>
+            </svg>
+            <div class="bz-corner-badge"><i class="fas fa-arrow-up-long" style="transform:rotate(-45deg)"></i></div>
+          </div>
+          <h2 class="bz-calib-title">Nach <b>oben links</b> drücken</h2>
+          <p class="bz-calib-sub">Beide Sticks ganz in die Ecke · loslassen · <b>Weiter</b></p>
+        </div>
+
+        <div id="list-3" class="bz-calib-step" style="display:none">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 240 150" class="bz-pad" aria-hidden="true">
+              <path class="bz-pad-body" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+              <path class="bz-pad-touch" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+              <path class="bz-pad-light" d="M83 26L87 62M157 26L153 62"/>
+              <path class="bz-pad-dpad" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+              <circle class="bz-pad-btn" cx="193" cy="42" r="6"/><circle class="bz-pad-btn" cx="193" cy="68" r="6"/><circle class="bz-pad-btn" cx="180" cy="55" r="6"/><circle class="bz-pad-btn" cx="206" cy="55" r="6"/>
+              <rect class="bz-pad-mic" x="112" y="76" width="16" height="5" rx="2.5"/>
+              <circle class="bz-pad-well" cx="86" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-tr" cx="86" cy="86" r="10"/>
+              <circle class="bz-pad-well" cx="154" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-tr" cx="154" cy="86" r="10"/>
+            </svg>
+            <div class="bz-corner-badge"><i class="fas fa-arrow-up-long" style="transform:rotate(45deg)"></i></div>
+          </div>
+          <h2 class="bz-calib-title">Nach <b>oben rechts</b> drücken</h2>
+          <p class="bz-calib-sub">Beide Sticks ganz in die Ecke · loslassen · <b>Weiter</b></p>
+        </div>
+
+        <div id="list-4" class="bz-calib-step" style="display:none">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 240 150" class="bz-pad" aria-hidden="true">
+              <path class="bz-pad-body" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+              <path class="bz-pad-touch" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+              <path class="bz-pad-light" d="M83 26L87 62M157 26L153 62"/>
+              <path class="bz-pad-dpad" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+              <circle class="bz-pad-btn" cx="193" cy="42" r="6"/><circle class="bz-pad-btn" cx="193" cy="68" r="6"/><circle class="bz-pad-btn" cx="180" cy="55" r="6"/><circle class="bz-pad-btn" cx="206" cy="55" r="6"/>
+              <rect class="bz-pad-mic" x="112" y="76" width="16" height="5" rx="2.5"/>
+              <circle class="bz-pad-well" cx="86" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-bl" cx="86" cy="86" r="10"/>
+              <circle class="bz-pad-well" cx="154" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-bl" cx="154" cy="86" r="10"/>
+            </svg>
+            <div class="bz-corner-badge"><i class="fas fa-arrow-up-long" style="transform:rotate(-135deg)"></i></div>
+          </div>
+          <h2 class="bz-calib-title">Nach <b>unten links</b> drücken</h2>
+          <p class="bz-calib-sub">Beide Sticks ganz in die Ecke · loslassen · <b>Weiter</b></p>
+        </div>
+
+        <div id="list-5" class="bz-calib-step" style="display:none">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 240 150" class="bz-pad" aria-hidden="true">
+              <path class="bz-pad-body" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+              <path class="bz-pad-touch" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+              <path class="bz-pad-light" d="M83 26L87 62M157 26L153 62"/>
+              <path class="bz-pad-dpad" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+              <circle class="bz-pad-btn" cx="193" cy="42" r="6"/><circle class="bz-pad-btn" cx="193" cy="68" r="6"/><circle class="bz-pad-btn" cx="180" cy="55" r="6"/><circle class="bz-pad-btn" cx="206" cy="55" r="6"/>
+              <rect class="bz-pad-mic" x="112" y="76" width="16" height="5" rx="2.5"/>
+              <circle class="bz-pad-well" cx="86" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-br" cx="86" cy="86" r="10"/>
+              <circle class="bz-pad-well" cx="154" cy="86" r="16"/><circle class="bz-pad-knob bz-knob-br" cx="154" cy="86" r="10"/>
+            </svg>
+            <div class="bz-corner-badge"><i class="fas fa-arrow-up-long" style="transform:rotate(135deg)"></i></div>
+          </div>
+          <h2 class="bz-calib-title">Nach <b>unten rechts</b> drücken</h2>
+          <p class="bz-calib-sub">Beide Sticks ganz in die Ecke · loslassen · <b>Weiter</b></p>
+        </div>
+
+        <div id="list-6" class="bz-calib-step" style="display:none">
+          <div class="bz-calib-art">
+            <svg viewBox="0 0 120 120" class="bz-done-check" aria-hidden="true">
+              <circle cx="60" cy="60" r="50"/><path d="M38 62l15 15 30-32"/>
+            </svg>
+          </div>
+          <h2 class="bz-calib-title">Mitte ist kalibriert</h2>
+          <p class="bz-calib-sub">Super! Weiter geht's mit der Reichweite.</p>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" id="quickCalibBtn" onclick="quick_calibrate_instead()">
-          <i class="fas fa-bolt"></i>&nbsp;<span class="ds-i18n">Quick calibrate</span>
+          <i class="fas fa-bolt"></i>&nbsp;<span>Schnell-Variante</span>
         </button>
-        <button type="button" class="btn btn-primary" id="calibNext" onclick="calib_next()">
-        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" id="btnSpinner" style="display: none;"></span>
-        <span id="calibNextText" class="ds-i18n">Next</span>
+        <button type="button" class="btn btn-primary btn-lg" id="calibNext" onclick="calib_next()">
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" id="btnSpinner" style="display: none;"></span>
+          <span id="calibNextText">Los geht's</span>
         </button>
       </div>
     </div>

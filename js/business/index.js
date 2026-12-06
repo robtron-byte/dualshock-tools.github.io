@@ -103,6 +103,16 @@ function initShell() {
   document.getElementById('bz-fab').addEventListener('click', openNewMenu);
   document.querySelectorAll('[data-bz-workshop]').forEach(b => b.addEventListener('click', () => openWorkshop()));
 
+  // Stickdrift-Hinweis: einmal wegklicken = auf diesem Gerät ausgeblendet
+  const note = document.getElementById('bz-drift-note');
+  if (note) {
+    try { if (localStorage.getItem('bz.driftNoteHidden') === '1') note.hidden = true; } catch { /* Vorschau */ }
+    note.querySelector('.bz-drift-x')?.addEventListener('click', () => {
+      note.hidden = true;
+      try { localStorage.setItem('bz.driftNoteHidden', '1'); } catch { /* Vorschau */ }
+    });
+  }
+
   let pending = null;
   db.onChange(() => {
     // Mehrere Änderungen zusammenfassen
@@ -140,6 +150,7 @@ function initShell() {
 
 export async function initBusiness() {
   await requireUnlock();
+  try { await store.resetTrophiesOnce(); } catch (e) { console.warn('Trophäen-Neustart:', e); }
   initShell();
   store.checkTrophies();
 }
