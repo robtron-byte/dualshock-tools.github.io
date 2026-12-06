@@ -83,14 +83,6 @@ export function reverse_str(s) {
   return s.split('').reverse().join('');
 }
 
-export let la = () => {};
-export function lf(operation, data) { la(operation, buf2hex(data.buffer)); return data; }
-
-// Nutzungsstatistik an den Original-Entwickler abgeschaltet: la() tut nichts mehr.
-export function initAnalyticsApi() {
-  la = () => {};
-}
-
 export function lerp_color(a, b, t) {
   // a, b: hex color strings, t: 0.0-1.0
   function hex2rgb(hex) {

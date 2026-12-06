@@ -82,6 +82,16 @@ export const LocalAdapter = {
     return tx('records', 'readwrite', store => { store.clear(); });
   },
 
+  async putAll(recs, meta) {
+    await this.putRecords(recs);
+    for (const [k, v] of Object.entries(meta)) await this.setMeta(k, v);
+  },
+
+  async replaceAll(recs, meta) {
+    await this.clearRecords();
+    await this.putAll(recs, meta);
+  },
+
   async wipeAll() {
     await tx('records', 'readwrite', store => { store.clear(); });
     await tx('meta', 'readwrite', store => { store.clear(); });

@@ -1,7 +1,7 @@
 'use strict';
 
 import { l } from '../translations.js';
-import { la } from '../utils.js';
+import {  } from '../utils.js';
 import { Storage } from '../storage.js';
 import { bridge } from '../business/bridge.js';
 import { addIcons } from './quick-test/utils.js';
@@ -541,7 +541,6 @@ export class QuickTestModal {
    * Open the Quick Test modal
    */
   async open() {
-    la("quick_test_modal_open");
 
     // Build the dynamic accordion first
     this._buildDynamicAccordion();

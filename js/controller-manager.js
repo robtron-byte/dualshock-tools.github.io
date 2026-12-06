@@ -1,6 +1,6 @@
 'use strict';
 
-import { sleep, la } from './utils.js';
+import { sleep } from './utils.js';
 import { l } from './translations.js';
 import { Storage } from './storage.js';
 
@@ -358,7 +358,6 @@ class ControllerManager {
   */
   async calibrateSticks(progressCallback) {
     try {
-      la("multi_calibrate_sticks");
 
       progressCallback(20);
       await this.calibrateSticksBegin();
@@ -381,7 +380,6 @@ class ControllerManager {
 
       return { success: true, message: l("Stick calibration completed") };
     } catch (e) {
-      la("multi_calibrate_sticks_failed", {"r": e});
       throw e;
     }
   }

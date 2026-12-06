@@ -16,5 +16,7 @@ export const MemoryAdapter = {
   async putRecords(recs) { recs.forEach(r => records.set(r.id, structuredClone(r))); },
   async deleteRecord(id) { records.delete(id); },
   async clearRecords() { records.clear(); },
+  async putAll(recs, meta) { await this.putRecords(recs); Object.entries(meta).forEach(([k, v]) => this.setMeta(k, v)); },
+  async replaceAll(recs, meta) { records.clear(); await this.putAll(recs, meta); },
   async wipeAll() { records.clear(); meta.clear(); },
 };

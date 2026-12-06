@@ -1,6 +1,6 @@
 'use strict';
 
-import { sleep, float_to_str, dec2hex, dec2hex32, lerp_color, initAnalyticsApi, la } from './utils.js';
+import { sleep, float_to_str, dec2hex, dec2hex32, lerp_color } from './utils.js';
 import { Storage } from './storage.js';
 import { initControllerManager } from './controller-manager.js';
 import ControllerFactory from './controllers/controller-factory.js';
@@ -10,7 +10,7 @@ import { draw_stick_dial, CIRCULARITY_DATA_SIZE, calculateCircularityError } fro
 import { ds5_finetune, isFinetuneVisible, finetune_handle_controller_input } from './modals/finetune-modal.js';
 import { calibrate_stick_centers, auto_calibrate_stick_centers } from './modals/calib-center-modal.js';
 import { calibrate_range, rangeCalibHandleControllerInput } from './modals/calib-range-modal.js';
-import { 
+import {
   show_quick_test_modal,
   isQuickTestVisible,
   quicktest_handle_controller_input
@@ -39,11 +39,7 @@ const app = {
   lang_orig_text: {},
   lang_cur: {},
   lang_disabled: true,
-  lang_cur_direction: "ltr",
-
-  // Session tracking
-  gj: 0,
-  gu: 0
+  lang_cur_direction: "ltr"
 };
 
 const ll_data = new Array(CIRCULARITY_DATA_SIZE);
@@ -53,7 +49,6 @@ const rr_data = new Array(CIRCULARITY_DATA_SIZE);
 let controller = null;
 
 function gboot() {
-  app.gu = crypto.randomUUID();
   bridge.getController = () => controller;
 
   async function initializeApp() {
@@ -63,6 +58,8 @@ function gboot() {
     });
 
     window.addEventListener("unhandledrejection", async (event) => {
+      // Fehler aus dem Geschäftsteil wurden schon als Meldung angezeigt.
+      if (event.reason?.bzReported) { event.preventDefault(); return; }
       console.error("Unhandled rejection:", event.reason?.stack || event.reason);
       close_all_modals();
       // show_popup(event.reason?.message || event.reason);
@@ -120,7 +117,6 @@ function gboot() {
 
     await loadAllTemplates();
 
-    initAnalyticsApi(app); // init just with gu for now
     lang_init(app, handleLanguageChange, show_welcome_modal);
     show_welcome_modal();
     initCalibrationMethod();
@@ -154,14 +150,11 @@ function gboot() {
 }
 
 async function connect() {
-  app.gj = crypto.randomUUID();
-  initAnalyticsApi(app); // init with gu and jg
 
   // Initialize controller manager with translation function
   controller = initControllerManager({ handleNvStatusUpdate });
   controller.setInputHandler(handleControllerInput);
 
-  la("begin");
   reset_circularity_mode();
   clearAllAlerts();
   await sleep(200);
@@ -200,7 +193,6 @@ async function connect() {
     }
     await device.open();
 
-    la("connect", {"p": device.productId, "v": device.vendorId});
     device.oninputreport = continue_connection; // continue below
   } catch(error) {
     $("#btnconnect").prop("disabled", false);
@@ -435,12 +427,10 @@ async function continue_connection({data, device}) {
 }
 
 async function disconnect() {
-  la("disconnect");
   if(!controller?.isConnected()) {
     controller = null;
     return;
   }
-  app.gj = 0;
   app.disable_btn = 0;
   app.shownRangeCalibrationWarning = false;
   app.failedCalibrationDetectionsCount = 0;
@@ -502,7 +492,6 @@ function disconnectSync() {
 }
 
 async function handleDisconnectedDevice(e) {
-  la("disconnected");
   console.log("Disconnected: " + e.device.productName)
   await disconnect();
 }
@@ -555,7 +544,6 @@ function show_welcome_modal() {
 }
 
 function welcome_accepted() {
-  la("welcome_accepted");
   Storage.setString("welcome_accepted", "1");
   $("#welcomeModal").modal("hide");
 }
@@ -1331,12 +1319,10 @@ function show_popup(text, is_html = false) {
 }
 
 function show_faq_modal() {
-  la("faq_modal");
   bootstrap.Modal.getOrCreateInstance('#faqModal').show();
 }
 
 function show_donate_modal() {
-  la("donate_modal");
   bootstrap.Modal.getOrCreateInstance('#donateModal').show();
 }
 
@@ -1346,12 +1332,10 @@ function show_edge_modal() {
     return;
   }
 
-  la("edge_modal");
   bootstrap.Modal.getOrCreateInstance('#edgeModal').show();
 }
 
 function show_info_tab() {
-  la("info_modal");
   $('#info-tab').tab('show');
 }
 
@@ -1487,7 +1471,6 @@ window.openCalibrationHistoryModal = async () => {
   } catch (error) {
     console.warn('Could not retrieve current finetune data or serial number:', error);
   }
-  la("calibration_history_modal_open");
   await show_calibration_history_modal(controller, currentFinetuneData, controllerSerialNumber, (success, message) => {
     if(!message) return;
     success ? infoAlert(message) : errorAlert(message);

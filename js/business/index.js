@@ -13,7 +13,7 @@ import { renderCustomers, openCustomerForm } from './views/customers.js';
 import { renderMoney, openTransactionForm } from './views/money.js';
 import { openSettings } from './views/settings.js';
 import { openWorkshop } from './workshop.js';
-import { openSheet } from './ui.js';
+import { openSheet, toast } from './ui.js';
 
 export { bridge };
 
@@ -110,6 +110,26 @@ function initShell() {
     pending = requestAnimationFrame(() => { pending = null; refresh({ keepScroll: true }); });
   });
   store.onTrophy(t => trophyPopup(t));
+  db.onError(e => {
+    if (e?.code === 'no_session') { toast('Die Anmeldung ist abgelaufen. Bitte neu anmelden.', 'warn'); setTimeout(lockNow, 1500); return; }
+    toast(`Nicht gespeichert: ${e?.message || 'Unbekannter Fehler'}`, 'warn');
+  });
+
+  // Online-Datenbank: beim Zurückkehren in den Tab den neuesten Stand holen
+  // (z. B. wenn am Handy etwas eingetragen wurde).
+  let lastSync = Date.now();
+  const sync = async () => {
+    if (!db.isCloud() || document.visibilityState !== 'visible' || Date.now() - lastSync < 15000) return;
+    if (document.querySelector('.bz-sheet-backdrop, .bz-ws')) return; // nicht mitten in einer Eingabe
+    lastSync = Date.now();
+    try {
+      if ((await db.syncFromCloud()) === 'relock') lockNow();
+    } catch (e) {
+      if (e?.code === 'no_session') lockNow();
+    }
+  };
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('focus', sync);
   window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
     if (v && v !== current && VIEWS[v]) go(v);

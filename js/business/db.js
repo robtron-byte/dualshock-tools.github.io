@@ -6,6 +6,7 @@
 
 import { LocalAdapter } from './db-local.js';
 import { MemoryAdapter } from './db-memory.js';
+import { CloudAdapter, cloudConfigured } from './cloud.js';
 import {
   deriveKey, exportKey, importKey, encryptJson, decryptJson, randomBytes, toB64, KDF_ITERATIONS,
 } from './crypto.js';
@@ -14,6 +15,10 @@ let ADAPTER = LocalAdapter;
 
 // Prüft, ob der Browser die Datenbank erlaubt. Sonst: Vorschau-Modus im Speicher.
 export async function initStorage() {
+  if (cloudConfigured() && !window.BZ_PREVIEW) {
+    ADAPTER = CloudAdapter;
+    return ADAPTER.name;
+  }
   try {
     if (!window.indexedDB) throw new Error('kein IndexedDB');
     await Promise.race([
@@ -29,6 +34,37 @@ export async function initStorage() {
 }
 
 export const isMemoryOnly = () => ADAPTER === MemoryAdapter;
+export const isCloud = () => ADAPTER === CloudAdapter;
+
+// Mindestlänge für Passwort / PIN. Online liegen die verschlüsselten Daten auf
+// einem fremden Server – dort schützt nur ein längeres Passwort wirklich.
+export const minPasswordLength = () => (isCloud() ? 8 : 4);
+
+// ---------- Umzug: Daten aus dem Browser in die Online-Datenbank ----------
+
+export async function localHasData() {
+  try {
+    if (!window.indexedDB) return false;
+    return !!(await LocalAdapter.getMeta('verifier'));
+  } catch {
+    return false;
+  }
+}
+
+// Überträgt die verschlüsselten Daten unverändert (gleiches Passwort wie bisher).
+export async function migrateLocalToCloud() {
+  const kdf = await LocalAdapter.getMeta('kdf');
+  const verifier = await LocalAdapter.getMeta('verifier');
+  const recs = await LocalAdapter.allRecords();
+  await CloudAdapter.putAll(recs, { kdf, verifier });
+}
+
+const errorListeners = new Set();
+export function onError(fn) { errorListeners.add(fn); }
+function reportError(e) {
+  if (e && typeof e === 'object') e.bzReported = true;
+  errorListeners.forEach(fn => { try { fn(e); } catch { /* egal */ } });
+}
 
 const ss = {
   get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -71,16 +107,20 @@ export async function setupPassword(password) {
   const salt = toB64(randomBytes(16));
   const k = await deriveKey(password, salt);
   const verifier = await encryptJson(k, VERIFY_TEXT);
-  await ADAPTER.setMeta('kdf', { salt, iterations: KDF_ITERATIONS });
-  await ADAPTER.setMeta('verifier', verifier);
+  await ADAPTER.putAll([], { kdf: { salt, iterations: KDF_ITERATIONS }, verifier });
+  currentVerifier = JSON.stringify(verifier);
   await useKey(k);
 }
+
+let currentVerifier = null;
 
 async function checkKey(k) {
   const verifier = await ADAPTER.getMeta('verifier');
   if (!verifier) return false;
   try {
-    return (await decryptJson(k, verifier)) === VERIFY_TEXT;
+    const ok = (await decryptJson(k, verifier)) === VERIFY_TEXT;
+    if (ok) currentVerifier = JSON.stringify(verifier);
+    return ok;
   } catch {
     return false;
   }
@@ -138,9 +178,10 @@ export async function changePassword(oldPassword, newPassword) {
   for (const [tbl, m] of cache) {
     for (const [id, value] of m) recs.push({ id, tbl, ...(await encryptJson(k, value)) });
   }
-  await ADAPTER.putRecords(recs);
-  await ADAPTER.setMeta('kdf', { salt, iterations: KDF_ITERATIONS });
-  await ADAPTER.setMeta('verifier', await encryptJson(k, VERIFY_TEXT));
+  const verifier = await encryptJson(k, VERIFY_TEXT);
+  // Alles in einem Schritt schreiben, damit nie ein halb umgeschlüsselter Stand entsteht.
+  await ADAPTER.putAll(recs, { kdf: { salt, iterations: KDF_ITERATIONS }, verifier });
+  currentVerifier = JSON.stringify(verifier);
   key = k;
   ss.set(SESSION_KEY, await exportKey(k));
   return true;
@@ -178,16 +219,44 @@ export async function save(table, item, { silent = false } = {}) {
   if (!key) throw new Error('Gesperrt');
   const now = new Date().toISOString();
   const value = { ...item, id: item.id || newId(), createdAt: item.createdAt || now, updatedAt: now };
+  const prev = cache.get(table).get(value.id);
   cache.get(table).set(value.id, value);
-  await ADAPTER.putRecord({ id: value.id, tbl: table, ...(await encryptJson(key, value)) });
+  try {
+    await ADAPTER.putRecord({ id: value.id, tbl: table, ...(await encryptJson(key, value)) });
+  } catch (e) {
+    // Nicht gespeichert: alten Stand wiederherstellen, damit nichts „gespeichert aussieht“.
+    if (prev) cache.get(table).set(value.id, prev); else cache.get(table).delete(value.id);
+    emit(table);
+    reportError(e);
+    throw e;
+  }
   if (!silent) emit(table);
   return value;
 }
 
 export async function remove(table, id, { silent = false } = {}) {
+  const prev = cache.get(table).get(id);
   cache.get(table).delete(id);
-  await ADAPTER.deleteRecord(id);
+  try {
+    await ADAPTER.deleteRecord(id);
+  } catch (e) {
+    if (prev) cache.get(table).set(id, prev);
+    emit(table);
+    reportError(e);
+    throw e;
+  }
   if (!silent) emit(table);
+}
+
+// Holt den aktuellen Stand aus der Online-Datenbank (z. B. wenn am Handy etwas
+// eingetragen wurde). Rückgabe 'relock', wenn das Passwort inzwischen geändert wurde.
+export async function syncFromCloud() {
+  if (!isCloud() || !key) return 'skip';
+  const verifier = await ADAPTER.getMeta('verifier');
+  if (!verifier || JSON.stringify(verifier) !== currentVerifier) return 'relock';
+  await loadAll();
+  TABLES.forEach(emit);
+  return 'ok';
 }
 
 // ---------- Sicherung ----------
@@ -215,10 +284,8 @@ export async function importAll(backup, password) {
   } catch {
     throw new Error('Das Passwort passt nicht zu dieser Sicherung.');
   }
-  await ADAPTER.clearRecords();
-  await ADAPTER.putRecords(backup.records || []);
-  await ADAPTER.setMeta('kdf', backup.kdf);
-  await ADAPTER.setMeta('verifier', backup.verifier);
+  await ADAPTER.replaceAll(backup.records || [], { kdf: backup.kdf, verifier: backup.verifier });
+  currentVerifier = JSON.stringify(backup.verifier);
   await useKey(k);
   TABLES.forEach(emit);
 }

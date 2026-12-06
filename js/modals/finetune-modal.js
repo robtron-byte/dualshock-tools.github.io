@@ -1,7 +1,7 @@
 'use strict';
 
 import { draw_stick_dial } from '../stick-renderer.js';
-import { dec2hex32, float_to_str, la } from '../utils.js';
+import { dec2hex32, float_to_str } from '../utils.js';
 import { Storage } from '../storage.js';
 import { auto_calibrate_stick_centers } from './calib-center-modal.js';
 import { calibrate_range } from './calib-range-modal.js';
@@ -138,7 +138,6 @@ export class Finetune {
   }
 
   async init(controllerInstance, { ll_data, rr_data, clear_circularity }, doneCallback = null) {
-    la("finetune_modal_open");
 
     this.controller = controllerInstance;
     this.ll_data = ll_data;

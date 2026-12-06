@@ -1,15 +1,14 @@
 'use strict';
 
 import BaseController from './base-controller.js';
-import { 
-  sleep, 
-  buf2hex, 
-  dec2hex, 
-  dec2hex32, 
-  dec2hex8, 
-  format_mac_from_view, 
-  reverse_str, 
-  la,
+import {
+  sleep,
+  buf2hex,
+  dec2hex,
+  dec2hex32,
+  dec2hex8,
+  format_mac_from_view,
+  reverse_str
 } from '../utils.js';
 import { l } from '../translations.js';
 
@@ -347,13 +346,11 @@ class DS5Controller extends BaseController {
       const old_controller = build_date.search(/ 2020| 2021/);
       let disable_bits = 0;
       if(old_controller != -1) {
-        la("ds5_info_error", {"r": "old"})
         disable_bits |= 2; // 2: outdated firmware
       }
 
       const clone_reason = await this.detectClone(build_date);
       if(clone_reason) {
-        la("clone", { "r": clone_reason });
         disable_bits |= 1; // 1: clone
       }
       infoItems.push({ key: l("Device Type"), value: clone_reason ? l("clone") : l("original"), cat: "hw", severity: clone_reason ? 'danger' : undefined });
@@ -366,13 +363,11 @@ class DS5Controller extends BaseController {
 
       return { ok: true, infoItems, nv, disable_bits, pending_reboot };
     } catch(error) {
-      la("ds5_info_error", {"r": error})
       return { ok: false, error, disable_bits: 1 };
     }
   }
 
   async flash(progressCallback = null) {
-    la("ds5_flash");
     try {
       await this.nvsUnlock();
       const lockRes = await this.nvsLock();
@@ -385,7 +380,6 @@ class DS5Controller extends BaseController {
   }
 
   async reset() {
-    la("ds5_reset");
     try {
       await this.sendFeatureReport(0x80, [1,1]);
     } catch(error) {
@@ -393,7 +387,6 @@ class DS5Controller extends BaseController {
   }
 
   async nvsLock() {
-    // la("ds5_nvlock");
     try {
       await this.sendFeatureReport(0x80, [3,1]);
       await this.receiveFeatureReport(0x81);
@@ -404,7 +397,6 @@ class DS5Controller extends BaseController {
   }
 
   async nvsUnlock() {
-    // la("ds5_nvunlock");
     try {
       await this.sendFeatureReport(0x80, [3,2, 101, 50, 64, 12]);
       const data = await this.receiveFeatureReport(0x81);
@@ -433,7 +425,6 @@ class DS5Controller extends BaseController {
   }
 
   async calibrateSticksBegin() {
-    la("ds5_calibrate_sticks_begin");
     try {
       // Begin
       await this.sendFeatureReport(0x82, [1,1,1]);
@@ -442,18 +433,15 @@ class DS5Controller extends BaseController {
       const data = await this.receiveFeatureReport(0x83);
       if(data.getUint32(0, false) != 0x83010101) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_sticks_begin_failed", {"d1": d1});
         throw new Error(`Stick center calibration begin failed: ${d1}`);
       }
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_sticks_begin_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateSticksSample() {
-    la("ds5_calibrate_sticks_sample");
     try {
       // Sample
       await this.sendFeatureReport(0x82, [3,1,1]);
@@ -462,18 +450,15 @@ class DS5Controller extends BaseController {
       const data = await this.receiveFeatureReport(0x83);
       if(data.getUint32(0, false) != 0x83010101) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_sticks_sample_failed", {"d1": d1});
         throw new Error(`Stick center calibration sample failed: ${d1}`);
       }
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_sticks_sample_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateSticksEnd() {
-    la("ds5_calibrate_sticks_end");
     try {
       // Write
       await this.sendFeatureReport(0x82, [2,1,1]);
@@ -482,19 +467,16 @@ class DS5Controller extends BaseController {
 
       if(data.getUint32(0, false) != 0x83010102) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_sticks_failed", {"s": 3, "d1": d1});
         throw new Error(`Stick center calibration end failed: ${d1}`);
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_sticks_end_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateRangeBegin() {
-    la("ds5_calibrate_range_begin");
     try {
       // Begin
       await this.sendFeatureReport(0x82, [1,1,2]);
@@ -503,18 +485,15 @@ class DS5Controller extends BaseController {
       const data = await this.receiveFeatureReport(0x83);
       if(data.getUint32(0, false) != 0x83010201) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_range_begin_failed", {"d1": d1});
         throw new Error(`Stick range calibration begin failed: ${d1}`);
       }
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_range_begin_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateRangeEnd() {
-    la("ds5_calibrate_range_end");
     try {
       // Write
       await this.sendFeatureReport(0x82, [2,1,2]);
@@ -524,13 +503,11 @@ class DS5Controller extends BaseController {
 
       if(data.getUint32(0, false) != 0x83010202) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_range_end_failed", {"d1": d1});
         throw new Error(`Stick range calibration end failed: ${d1}`);
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_range_end_failed", {"r": error});
       return { ok: false, error };
     }
   }
