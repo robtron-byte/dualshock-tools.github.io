@@ -152,8 +152,9 @@ export function lightWave(originEl) {
 // ---------- Töne (ohne Audiodateien) ----------
 
 let audioCtx = null;
-export const soundEnabled = () => localStorage.getItem('bz.sound') !== 'off';
-export const setSoundEnabled = on => localStorage.setItem('bz.sound', on ? 'on' : 'off');
+let soundMem = 'on';
+export const soundEnabled = () => { try { return localStorage.getItem('bz.sound') !== 'off'; } catch { return soundMem !== 'off'; } };
+export const setSoundEnabled = on => { soundMem = on ? 'on' : 'off'; try { localStorage.setItem('bz.sound', soundMem); } catch { /* Vorschau */ } };
 
 export function sound(kind = 'ok') {
   if (!soundEnabled()) return;

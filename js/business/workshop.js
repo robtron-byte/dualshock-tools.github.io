@@ -189,7 +189,7 @@ function panel({ icon, title, text, body = '', art = '' }) {
 }
 
 function connectPanel(text) {
-  const noHid = !('hid' in navigator);
+  const noHid = !('hid' in navigator) || !!window.BZ_PREVIEW;
   return panel({
     art: `
       <div class="bz-ws-art">

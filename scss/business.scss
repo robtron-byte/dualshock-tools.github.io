@@ -240,6 +240,11 @@ body.bz-ws-open { overflow: hidden; }
 @keyframes bz-in { from { opacity: 0; transform: translateY(8px); } }
 
 .bz-memory-note { display: none; }
+.bz-preview-note {
+  display: flex; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 14px; margin-bottom: 14px; max-width: 1240px; font-size: 14px;
+  background: color-mix(in srgb, var(--bz-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--bz-accent) 30%, transparent);
+  > i { color: var(--bz-accent-2); }
+}
 html.bz-memory .bz-memory-note {
   display: flex; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 14px; margin-bottom: 14px;
   background: color-mix(in srgb, var(--bz-warn) 14%, transparent); color: var(--bz-warn); font-size: 14px; max-width: 1240px;
