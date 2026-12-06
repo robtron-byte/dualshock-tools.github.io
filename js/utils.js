@@ -83,19 +83,12 @@ export function reverse_str(s) {
   return s.split('').reverse().join('');
 }
 
-export let la = undefined;
+export let la = () => {};
 export function lf(operation, data) { la(operation, buf2hex(data.buffer)); return data; }
 
-export function initAnalyticsApi({gj, gu}) {
-  la = (k, v = {}) => {
-    $.ajax({
-      type: 'POST', 
-      url: "https://the.al/ds4_a/l",
-      data: JSON.stringify({u: gu, j: gj, k, v}),
-      contentType: "application/json", 
-      dataType: 'json'
-    });
-  }
+// Nutzungsstatistik an den Original-Entwickler abgeschaltet: la() tut nichts mehr.
+export function initAnalyticsApi() {
+  la = () => {};
 }
 
 export function lerp_color(a, b, t) {
