@@ -12,13 +12,15 @@ export const bridge = {
   connection: null,          // { model, deviceName, serialNumber, boardModel, color, firmware, isClone, infoItems }
   getController: () => null, // vom Tool gesetzt
   lastQuickTest: null,
+  battery: null,             // { level, charging, error }
 
   emit(type, detail = {}) {
     if (type === 'connected') {
       detail.modelLabel = MODEL_LABELS[detail.model] || 'Sonstiges';
       this.connection = detail;
     }
-    if (type === 'disconnected') this.connection = null;
+    if (type === 'disconnected') { this.connection = null; this.battery = null; }
+    if (type === 'battery') this.battery = detail;
     if (type === 'quicktest') this.lastQuickTest = detail;
     target.dispatchEvent(new CustomEvent(type, { detail }));
   },

@@ -8,7 +8,7 @@ import * as store from './store.js';
 import * as db from './db.js';
 import { bridge } from './bridge.js';
 import { esc, eur, parseMoney, moneyInput, today, reducedMotion, onSubmit } from './util.js';
-import { toast, sound, lightWave, qualityBar } from './ui.js';
+import { toast, sound, lightWave, qualityBar, comboField, wireCombos, problemsBox } from './ui.js';
 import { openReport } from './report.js';
 import { CIRCULARITY_DATA_SIZE, calculateCircularityError } from '../stick-renderer.js';
 
@@ -16,7 +16,7 @@ const STEPS = [
   { k: 'connect', label: 'Verbinden', icon: 'fa-plug' },
   { k: 'check', label: 'Check', icon: 'fa-magnifying-glass' },
   { k: 'before', label: 'Test vorher', icon: 'fa-wave-square' },
-  { k: 'repair', label: 'Reparatur', icon: 'fa-screwdriver-wrench' },
+  { k: 'repair', label: 'Teile', icon: 'fa-screwdriver-wrench' },
   { k: 'center', label: 'Mitte', icon: 'fa-crosshairs' },
   { k: 'range', label: 'Reichweite', icon: 'fa-circle-notch' },
   { k: 'finetune', label: 'Feinschliff', icon: 'fa-sliders' },
@@ -87,7 +87,7 @@ export function openWorkshop(controllerId = null) {
   if (c && bridge.connection) {
     const map = { check: 2, testBefore: 3, repair: 4, calibrated: 7, saved: 8, testAfter: 9 };
     start = 1;
-    for (const w of store.WORKFLOW) { if (c.checks?.[w.k]) start = map[w.k]; }
+    for (const w of store.WORKFLOW) { if (w.k === 'repair' ? c.checks?.repair !== undefined : c.checks?.[w.k]) start = map[w.k]; }
   } else if (bridge.connection) {
     start = 1;
   }
@@ -122,7 +122,7 @@ function stepDone(k, c) {
     connect: !!bridge.connection,
     check: !!ch.check,
     before: !!ch.testBefore,
-    repair: !!ch.repair,
+    repair: ch.repair !== undefined,
     center: !!ch.center || !!ch.calibrated,
     range: !!ch.range || !!ch.calibrated,
     finetune: !!ch.finetune,
@@ -254,7 +254,10 @@ const RENDER = {
         <div><span>Platine</span><strong>${esc(k.boardModel || '–')}</strong></div>
         <div><span>Firmware</span><strong>${esc(k.firmware || '–')}</strong></div>
         <div class="${k.isClone ? 'bad' : 'good'}"><span>Echtheit</span><strong>${k.isClone ? '<i class="fas fa-triangle-exclamation"></i> Nachbau erkannt' : '<i class="fas fa-circle-check"></i> Original'}</strong></div>
+        ${batteryInfo()}
       </div>
+      ${bridge.battery?.error ? '<div class="bz-warn"><i class="fas fa-battery-empty"></i> Der Akku meldet einen <strong>Fehler</strong>. Akku prüfen oder tauschen, bevor du kalibrierst.</div>' : ''}
+      ${bridge.battery && !bridge.battery.error && bridge.battery.level < 20 && !bridge.battery.charging ? '<div class="bz-warn"><i class="fas fa-battery-quarter"></i> Akku fast leer – erst laden. Geht er beim Speichern aus, kann der Controller kaputtgehen.</div>' : ''}
       ${k.isClone ? '<div class="bz-warn"><i class="fas fa-triangle-exclamation"></i> Dieser Controller ist wahrscheinlich eine <strong>Fälschung</strong>. Das Tool kann ihn nicht kalibrieren. Vorsicht beim Ankauf!</div>' : ''}` :
       '<p class="bz-muted">Kein Controller verbunden – du kannst trotzdem einen Eintrag wählen oder anlegen.</p>';
 
@@ -268,11 +271,9 @@ const RENDER = {
           <button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-confirm><i class="fas fa-check"></i> Passt – weiter</button>
           <button type="button" class="bz-link" data-other>Anderen Controller wählen</button>` : `
           <form class="bz-form bz-ws-form" novalidate>
-            <div class="bz-row">
-              <label class="bz-field"><span>Einkaufspreis (€)</span><input name="buyPrice" inputmode="decimal" placeholder="0,00"></label>
-              <label class="bz-field"><span>Farbe</span><input name="color" value="${esc(k?.color || '')}" placeholder="z. B. Weiß"></label>
-            </div>
-            <label class="bz-field"><span>Zustand beim Kauf</span><input name="condition" placeholder="z. B. linker Stick driftet"></label>
+            ${comboField({ label: 'Was ist kaputt?', name: 'condition', options: store.suggestions('condition'), placeholder: 'z. B. Stickdrift links' })}
+            ${comboField({ label: 'Einkaufspreis (€)', name: 'buyPrice', options: store.SUGGEST.buyPrice, placeholder: '0,00', money: true })}
+            ${k?.color ? `<input type="hidden" name="color" value="${esc(k.color)}">` : comboField({ label: 'Farbe', name: 'color', options: store.suggestions('color'), placeholder: 'z. B. Weiß' })}
             <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block"><i class="fas fa-plus"></i> Als neuen Controller anlegen</button>
           </form>
           ${open.length ? `
@@ -291,6 +292,7 @@ const RENDER = {
           isClone: !!k.isClone,
           model: cur.model || k.modelLabel,
           color: cur.color || k.color || '',
+          battery: batterySnapshot() || cur.battery,
         });
       }
       await patchCtrl(patch);
@@ -299,6 +301,7 @@ const RENDER = {
     });
     stage.querySelector('[data-other]')?.addEventListener('click', () => { state.cid = null; state.forceNew = true; render(); });
     const newForm = stage.querySelector('form');
+    if (newForm) wireCombos(newForm);
     if (newForm) onSubmit(newForm, async () => {
       if (newForm.dataset.busy) return;
       newForm.dataset.busy = '1';
@@ -315,6 +318,7 @@ const RENDER = {
         buyDate: today(),
         status: 'bought',
         checks: { check: true },
+        battery: batterySnapshot(),
       });
       state.cid = saved.id;
       sound('tick');
@@ -339,29 +343,47 @@ const RENDER = {
             <g class="new"><rect x="138" y="38" width="56" height="56" rx="12"/><circle cx="166" cy="66" r="16"/></g>
           </svg>
         </div>`,
-      title: 'Joystick-Module tauschen',
-      text: 'Stickdrift entsteht durch abgenutzte Teile. Software allein behebt ihn nicht: Öffne den Controller und tausche das Joystick-Modul (oder die Potentiometer) aus. Danach wieder per USB anschließen.',
+      title: 'Neue Teile eingebaut?',
+      text: 'Bei echtem Stickdrift hilft meist nur ein neues Joystick-Modul. Manchmal reicht aber schon die Kalibrierung – dann einfach ohne Teile weiter.',
       body: `
-        <form class="bz-form bz-ws-form" novalidate>
-          <label class="bz-field"><span>Kosten für Ersatzteile (€)</span><input name="partsCost" inputmode="decimal" value="${moneyInput(c.partsCost)}" placeholder="z. B. 4,50"></label>
-          <label class="bz-field"><span>Was wurde gemacht?</span><input name="work" value="${esc(c.work || '')}" placeholder="z. B. beide Joystick-Module getauscht"></label>
-          <label class="bz-check big ${c.checks?.repair ? 'on' : ''}"><input type="checkbox" name="done" ${c.checks?.repair ? 'checked' : ''}><i class="fas fa-check"></i><span>Sticks sind getauscht</span></label>
-          <div class="bz-warn subtle"><i class="fas fa-circle-info"></i> Ohne Tausch kann eine Kalibrierung den Drift sogar verschlimmern.</div>
+        <div class="bz-choice">
+          <button type="button" class="bz-choice-btn ${c.checks?.repair ? 'on' : ''}" data-parts="yes"><i class="fas fa-screwdriver-wrench"></i><span>Ja, Teile getauscht</span></button>
+          <button type="button" class="bz-choice-btn ${c.checks?.repair === false ? 'on' : ''}" data-parts="no"><i class="fas fa-forward"></i><span>Nein, nur kalibrieren</span></button>
+        </div>
+        <form class="bz-form bz-ws-form" novalidate ${c.checks?.repair ? '' : 'hidden'}>
+          ${comboField({ label: 'Was wurde getauscht?', name: 'work', value: c.work || '', options: store.suggestions('work').filter(x => x !== 'Nur kalibriert'), placeholder: 'z. B. Beide Stick-Module getauscht' })}
+          ${comboField({ label: 'Kosten für die Teile (€, optional)', name: 'partsCost', value: moneyInput(c.partsCost), options: store.SUGGEST.partsCost, placeholder: '0,00', money: true })}
           <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block">Speichern und weiter <i class="fas fa-chevron-right"></i></button>
         </form>`,
     });
     const form = stage.querySelector('form');
-    form.elements.done.addEventListener('change', e => e.target.closest('.bz-check').classList.toggle('on', e.target.checked));
+    wireCombos(form);
+    stage.querySelector('[data-parts="yes"]').addEventListener('click', e => {
+      form.hidden = false;
+      e.currentTarget.classList.add('on');
+      stage.querySelector('[data-parts="no"]').classList.remove('on');
+      form.querySelector('input').focus();
+    });
+    stage.querySelector('[data-parts="no"]').addEventListener('click', async () => {
+      await patchCtrl({
+        work: c.work && c.work !== 'Nur kalibriert' && c.checks?.repair ? c.work : 'Nur kalibriert',
+        status: c.status === 'bought' ? 'repair' : c.status,
+        checks: { repair: false },
+      });
+      if (bridge.demo) bridge.demo.repaired = false;
+      sound('tick');
+      go(4);
+    });
     onSubmit(form, async () => {
       const f = form.elements;
       await patchCtrl({
         partsCost: parseMoney(f.partsCost.value),
-        work: f.work.value.trim(),
+        work: f.work.value.trim() || 'Stick-Module getauscht',
         repairDate: today(),
         status: c.status === 'bought' ? 'repair' : c.status,
-        checks: { repair: f.done.checked },
+        checks: { repair: true },
       });
-      if (bridge.demo) bridge.demo.repaired = f.done.checked;
+      if (bridge.demo) bridge.demo.repaired = true;
       sound('tick');
       go(4);
     });
@@ -475,9 +497,10 @@ const RENDER = {
           <div class="bz-score-lbl">Qualität</div>
         </div>
         <h2 class="bz-ws-title">${qa === null ? 'Fertig' : qa >= 95 ? 'Präzisionsarbeit.' : qa >= 80 ? 'Sehr gut gemacht.' : 'Geschafft.'}</h2>
-        <p class="bz-ws-text">${esc(store.controllerTitle(c))} ist jetzt <strong>bereit zum Verkauf</strong>.
+        <p class="bz-ws-text">${esc(store.controllerTitle(c))} ist jetzt <strong>bereit zum Verkauf</strong>${store.problemsOf(c).some(p => p.level === 'bad') ? ' – aber vorher die Hinweise unten klären' : ''}.
           ${resultInfo?.record ? '<br>Neuer Qualitäts-Rekord!' : ''}
           ${resultInfo?.streak >= 2 ? `<br>${resultInfo.streak} perfekte Kalibrierungen in Folge.` : ''}</p>
+        ${problemsBox(store.problemsOf(ctrl()), { okText: 'Keine Auffälligkeiten gefunden.' })}
         ${qb !== null && qa !== null ? `
         <div class="bz-compare">
           <div><span>Vorher</span>${qualityBar(qb)}</div>
@@ -506,6 +529,37 @@ const RENDER = {
     renderSteps();
   },
 };
+
+// ---------- Komplett-Check & Akku ----------
+
+function batterySnapshot() {
+  const b = bridge.battery;
+  if (!b) return null;
+  return { level: b.level, error: !!b.error, low: !b.error && b.level < 20 && !b.charging, at: today() };
+}
+
+function batteryInfo() {
+  const b = bridge.battery;
+  if (!b) return '';
+  const bad = b.error || (b.level < 20 && !b.charging);
+  return `<div class="${bad ? 'bad' : 'good'}"><span>Akku</span><strong>${b.error ? '<i class="fas fa-triangle-exclamation"></i> Fehler' : `${b.level} %${b.charging ? ' (lädt)' : ''}`}</strong></div>`;
+}
+
+function quickTestSummary(tests, isAfter) {
+  const entries = Object.entries(tests || {}).filter(([, v]) => v !== null && v !== undefined);
+  const failed = entries.filter(([, v]) => v === false).map(([k]) => store.TEST_NAMES[k] || k);
+  const head = `<div class="bz-qt-head"><i class="fas fa-list-check"></i><div><strong>Komplett-Check</strong>
+    <span>Tasten, Trigger, Vibration, Licht, Lautsprecher, Mikrofon, Touchpad, Bewegungssensor, USB</span></div></div>`;
+  if (!entries.length) {
+    return `${head}<button type="button" class="bz-btn bz-btn-ghost bz-btn-block" data-qt><i class="fas fa-vial"></i> Komplett-Check starten</button>`;
+  }
+  return `${head}
+    ${failed.length
+      ? `<div class="bz-problems"><div class="bz-problems-title"><i class="fas fa-triangle-exclamation"></i> ${failed.length} ${failed.length === 1 ? 'Problem' : 'Probleme'} gefunden</div>
+         <ul>${failed.map(n => `<li class="bad"><i class="fas fa-circle-xmark"></i> ${esc(n)}</li>`).join('')}</ul></div>`
+      : `<div class="bz-ok-line"><i class="fas fa-circle-check"></i> ${entries.length} Tests bestanden</div>`}
+    <button type="button" class="bz-link" data-qt>${isAfter ? 'Check wiederholen' : 'Check wiederholen'}</button>`;
+}
 
 // ---------- Kalibrier-Schritt (nutzt die vorhandenen Tool-Dialoge) ----------
 
@@ -596,22 +650,26 @@ function measureStep(stage, next, which) {
     icon: 'fa-wave-square',
     title: isAfter ? 'Test nachher' : 'Test vorher',
     text: isAfter
-      ? 'Jetzt zeigt sich, wie gut die Reparatur ist. Gleiche Messung wie vorher.'
-      : 'Wir messen, wie stark der Controller driftet. So siehst du am Ende den Unterschied.',
+      ? 'Jetzt zeigt sich, wie gut die Reparatur ist. Gleiche Messung wie vorher – und am besten noch einmal den Komplett-Check.'
+      : 'Wir messen, wie stark die Sticks driften. Danach prüft der Komplett-Check alles andere, damit du keine versteckten Fehler mitkaufst.',
     body: `
       ${existing ? `<div class="bz-ok-line"><i class="fas fa-circle-check"></i> Gemessen: ${qualityBar(q)}</div>` : ''}
       <div class="bz-measure" hidden></div>
       <div class="bz-btn-row center bz-measure-start">
         <button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-measure><i class="fas fa-play"></i> ${existing ? 'Neu messen' : 'Messung starten'}</button>
-        ${bridge.demo ? '' : '<button type="button" class="bz-btn bz-btn-ghost" data-qt><i class="fas fa-vial"></i> Funktionstest (Tasten, Vibration …)</button>'}
       </div>
+      <div class="bz-qt-card">${quickTestSummary(c[isAfter ? 'testsAfter' : 'testsBefore'], isAfter)}</div>
       ${existing ? '<button type="button" class="bz-link" data-skip>Weiter</button>' : ''}`,
   });
   stage.querySelector('[data-skip]')?.addEventListener('click', () => go(state.step + 1));
-  stage.querySelector('[data-qt]')?.addEventListener('click', () => {
+  stage.querySelector('.bz-qt-card').addEventListener('click', e => {
+    if (!e.target.closest('[data-qt]')) return;
+    if (bridge.demo) { toast('Der Komplett-Check braucht einen echten Controller.', 'info'); return; }
     const off = bridge.on('quicktest', async d => {
       if (!state || !ctrl()) return off();
       await patchCtrl({ [isAfter ? 'testsAfter' : 'testsBefore']: d.tests });
+      const card = stage.querySelector('.bz-qt-card');
+      if (card) card.innerHTML = quickTestSummary(d.tests, isAfter);
     });
     const modal = document.getElementById('quickTestModal');
     modal?.addEventListener('hidden.bs.modal', () => off(), { once: true });
@@ -619,7 +677,7 @@ function measureStep(stage, next, which) {
   });
   stage.querySelector('[data-measure]').addEventListener('click', () => {
     stage.querySelector('.bz-measure-start').hidden = true;
-    stage.querySelectorAll('.bz-ws-art, .bz-ws-text, .bz-ok-line, [data-skip]').forEach(n => { n.style.display = 'none'; });
+    stage.querySelectorAll('.bz-ws-art, .bz-ws-text, .bz-ok-line, [data-skip], .bz-qt-card').forEach(n => { n.style.display = 'none'; });
     const box = stage.querySelector('.bz-measure');
     box.hidden = false;
     runMeasurement(box, async result => {
@@ -634,6 +692,8 @@ function measureStep(stage, next, which) {
       btn.innerHTML = 'Weiter <i class="fas fa-chevron-right"></i>';
       btn.addEventListener('click', () => go(state.step + 1));
       box.appendChild(btn);
+      const qt = stage.querySelector('.bz-qt-card');
+      if (qt) { qt.style.display = ''; box.insertBefore(qt, btn); }
     });
   });
 }

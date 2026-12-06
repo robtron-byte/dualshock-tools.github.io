@@ -190,9 +190,55 @@ export function statusPill(status, STATUS) {
 }
 
 export function qualityBar(q, label = '') {
-  if (q === null || q === undefined) return '<span class="bz-muted">noch nicht gemessen</span>';
+  if (q === null || q === undefined) return '<span class="bz-muted">–</span>';
   const cls = q >= 90 ? 'good' : q >= 70 ? 'mid' : 'bad';
   return `<div class="bz-qbar bz-qbar-${cls}" title="${label}">
     <div class="bz-qbar-track"><div class="bz-qbar-fill" style="--q:${q}%"></div></div>
     <span class="bz-qbar-val">${q} %</span></div>`;
+}
+
+// ---------- Eingabefeld mit Vorschlägen ----------
+// Vorschläge als antippbare Knöpfe unter dem Feld; eigene Eingabe bleibt möglich.
+
+export function comboField({ label, name, value = '', options = [], placeholder = '', money = false, hint = '' }) {
+  const v = value === null || value === undefined ? '' : String(value);
+  const opts = [...new Set(options.filter(Boolean).map(String))];
+  return `
+    <div class="bz-combo">
+      <label class="bz-field"><span>${esc(label)}</span>
+        <input name="${name}" value="${esc(v)}" placeholder="${esc(placeholder)}" autocomplete="off" ${money ? 'inputmode="decimal"' : ''}>
+      </label>
+      ${opts.length ? `<div class="bz-chips" role="group" aria-label="Vorschläge: ${esc(label)}">
+        ${opts.map(o => `<button type="button" class="bz-chip ${o === v ? 'on' : ''}" data-chip="${esc(o)}">${esc(money ? o + ' €' : o)}</button>`).join('')}
+      </div>` : ''}
+      ${hint ? `<small class="bz-hint">${esc(hint)}</small>` : ''}
+    </div>`;
+}
+
+export function wireCombos(root) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-chip]');
+    if (!b || !root.contains(b)) return;
+    const box = b.closest('.bz-combo');
+    const input = box.querySelector('input');
+    const on = !b.classList.contains('on');
+    input.value = on ? b.dataset.chip : '';
+    box.querySelectorAll('.bz-chip').forEach(x => x.classList.toggle('on', on && x === b));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  root.addEventListener('input', e => {
+    const box = e.target.closest?.('.bz-combo');
+    if (!box || e.target.tagName !== 'INPUT') return;
+    box.querySelectorAll('.bz-chip').forEach(x => x.classList.toggle('on', x.dataset.chip === e.target.value.trim()));
+  });
+}
+
+// Liste mit Auffälligkeiten (leer = alles in Ordnung).
+export function problemsBox(problems, { okText = '' } = {}) {
+  if (!problems.length) return okText ? `<div class="bz-ok-line"><i class="fas fa-circle-check"></i> ${esc(okText)}</div>` : '';
+  const icon = { bad: 'fa-circle-xmark', warn: 'fa-triangle-exclamation', info: 'fa-circle-info' };
+  return `<div class="bz-problems">
+    <div class="bz-problems-title"><i class="fas fa-triangle-exclamation"></i> Bitte prüfen</div>
+    <ul>${problems.map(p => `<li class="${p.level}"><i class="fas ${icon[p.level]}"></i> ${esc(p.text)}</li>`).join('')}</ul>
+  </div>`;
 }

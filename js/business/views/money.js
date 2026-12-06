@@ -3,7 +3,7 @@
 import * as store from '../store.js';
 import * as db from '../db.js';
 import { eur, esc, fmtDate, today, parseMoney, moneyInput, download, monthLabel } from '../util.js';
-import { openSheet, confirmDialog, toast } from '../ui.js';
+import { openSheet, confirmDialog, toast, comboField, wireCombos } from '../ui.js';
 import { openControllerForm } from './controllers.js';
 
 let period = 'month';
@@ -90,37 +90,49 @@ export function renderMoney(host) {
 export function openTransactionForm(existing) {
   const t = { date: today(), type: 'expense', ...existing };
   const isNew = !t.id;
+  // Einkauf/Verkauf/Teile eines Controllers werden automatisch gebucht – hier nur
+  // sonstige Ausgaben und Einnahmen. Alte Einträge behalten ihre Art.
+  const types = ['expense', 'income'];
+  if (!types.includes(t.type)) types.unshift(t.type);
+  const chipsFor = type => store.TX_TYPES[type]?.sign > 0 ? store.SUGGEST.income : store.SUGGEST.expense;
   const s = openSheet({
-    title: isNew ? 'Neue Buchung' : 'Buchung bearbeiten',
+    title: isNew ? (t.type === 'income' ? 'Einnahme' : 'Ausgabe') : 'Buchung bearbeiten',
     body: `
       <form class="bz-form" novalidate>
         <div class="bz-seg" role="radiogroup" aria-label="Art">
-          ${Object.entries(store.TX_TYPES).map(([k, v]) => `
-            <label class="bz-seg-item ${v.sign > 0 ? 'pos' : 'neg'}"><input type="radio" name="type" value="${k}" ${t.type === k ? 'checked' : ''}><span>${v.label}</span></label>`).join('')}
+          ${types.map(k => `
+            <label class="bz-seg-item ${store.TX_TYPES[k].sign > 0 ? 'pos' : 'neg'}"><input type="radio" name="type" value="${k}" ${t.type === k ? 'checked' : ''}><span>${k === 'expense' ? 'Ausgabe' : k === 'income' ? 'Einnahme' : store.TX_TYPES[k].label}</span></label>`).join('')}
         </div>
-        <label class="bz-field"><span>Was?</span><input name="text" value="${esc(t.text)}" placeholder="z. B. 10 Joystick-Module, Porto, Lötzinn"></label>
-        <div class="bz-row">
-          <label class="bz-field"><span>Betrag (€)</span><input name="amount" inputmode="decimal" value="${moneyInput(t.amount)}" placeholder="0,00"></label>
+        ${comboField({ label: 'Betrag (€)', name: 'amount', value: moneyInput(t.amount), placeholder: '0,00', money: true })}
+        <div class="bz-text-combo">${comboField({ label: 'Wofür?', name: 'text', value: t.text, options: chipsFor(t.type), placeholder: 'z. B. Joystick-Module' })}</div>
+        <details class="bz-more" ${t.customerId ? 'open' : ''}>
+          <summary>Mehr Angaben <small>(optional)</small></summary>
           <label class="bz-field"><span>Datum</span><input type="date" name="date" value="${esc(t.date)}"></label>
-        </div>
-        <label class="bz-field"><span>Kunde (optional)</span>
-          <select name="customerId"><option value="">—</option>${store.customers().map(c => `<option value="${c.id}" ${c.id === t.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-        </label>
+          <label class="bz-field"><span>Kunde</span>
+            <select name="customerId"><option value="">—</option>${store.customers().map(c => `<option value="${c.id}" ${c.id === t.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+          </label>
+        </details>
         <div class="bz-lock-msg" role="alert"></div>
       </form>`,
     actions: `${isNew ? '' : '<button type="button" class="bz-btn bz-btn-ghost bz-text-danger" data-del><i class="fas fa-trash"></i></button>'}
               <button type="button" class="bz-btn bz-btn-ghost" data-close>Abbrechen</button>
               <button type="button" class="bz-btn bz-btn-primary" data-save><i class="fas fa-check"></i> Speichern</button>`,
   });
+  wireCombos(s.body);
+  s.body.querySelectorAll('input[name=type]').forEach(r => r.addEventListener('change', () => {
+    const box = s.body.querySelector('.bz-text-combo');
+    const cur = box.querySelector('input').value;
+    box.innerHTML = comboField({ label: 'Wofür?', name: 'text', value: cur, options: chipsFor(r.value), placeholder: r.value === 'income' ? 'z. B. Reparatur für Kunden' : 'z. B. Joystick-Module' });
+  }));
   const form = s.body.querySelector('form');
   s.node.querySelector('[data-save]').addEventListener('click', async () => {
     const amount = parseMoney(form.elements.amount.value);
     if (!amount) { s.body.querySelector('.bz-lock-msg').textContent = 'Bitte einen Betrag eingeben.'; form.elements.amount.focus(); return; }
-    const type = form.querySelector('input[name=type]:checked')?.value || 'expense';
+    const type = form.querySelector('input[name=type]:checked')?.value || t.type;
     await store.saveTransaction({
       ...t,
       type,
-      text: form.elements.text.value.trim() || store.TX_TYPES[type].label,
+      text: form.elements.text.value.trim() || (type === 'income' ? 'Sonstige Einnahme' : type === 'expense' ? 'Sonstige Ausgabe' : store.TX_TYPES[type].label),
       amount,
       date: form.elements.date.value || today(),
       customerId: form.elements.customerId.value || null,

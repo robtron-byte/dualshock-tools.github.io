@@ -3,7 +3,7 @@
 import * as store from '../store.js';
 import * as db from '../db.js';
 import { eur, esc, relTime, waLink, telLink } from '../util.js';
-import { openSheet, confirmDialog, toast } from '../ui.js';
+import { openSheet, confirmDialog, toast, comboField, wireCombos } from '../ui.js';
 import { openControllerForm, controllerListForCustomer } from './controllers.js';
 
 let query = '';
@@ -110,17 +110,14 @@ export function openCustomerForm(existing, { onSaved } = {}) {
     body: `
       <form class="bz-form" novalidate>
         <label class="bz-field"><span>Name *</span><input name="name" value="${esc(c.name)}" required autocomplete="off"></label>
-        <div class="bz-row">
-          <label class="bz-field"><span>Telefon / WhatsApp</span><input name="phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
+        <label class="bz-field"><span>Telefon / WhatsApp</span><input name="phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
+        ${comboField({ label: 'Woher kennt er/sie dich?', name: 'source', value: c.source, options: store.suggestions('source', { table: 'customers' }), placeholder: 'z. B. Kleinanzeigen' })}
+        <details class="bz-more" ${c.email || c.city || c.note ? 'open' : ''}>
+          <summary>Mehr Angaben <small>(optional)</small></summary>
           <label class="bz-field"><span>E-Mail</span><input name="email" type="email" inputmode="email" value="${esc(c.email)}"></label>
-        </div>
-        <div class="bz-row">
-          <label class="bz-field"><span>Wohnort (optional)</span><input name="city" value="${esc(c.city)}"></label>
-          <label class="bz-field"><span>Woher kennt er/sie dich?</span>
-            <select name="source">${['', ...store.SOURCES].map(x => `<option ${x === c.source ? 'selected' : ''} value="${esc(x)}">${x || 'Bitte wählen'}</option>`).join('')}</select>
-          </label>
-        </div>
-        <label class="bz-field"><span>Notiz</span><textarea name="note" rows="2">${esc(c.note)}</textarea></label>
+          ${comboField({ label: 'Wohnort', name: 'city', value: c.city, options: store.suggestions('city', { table: 'customers', max: 5 }) })}
+          <label class="bz-field"><span>Notiz</span><textarea name="note" rows="2">${esc(c.note)}</textarea></label>
+        </details>
         <p class="bz-hint"><i class="fas fa-shield-halved"></i> Datenschutz: Nur speichern, was du wirklich brauchst. Die Daten sind verschlüsselt.</p>
         <div class="bz-lock-msg" role="alert"></div>
       </form>`,
@@ -128,6 +125,7 @@ export function openCustomerForm(existing, { onSaved } = {}) {
               <button type="button" class="bz-btn bz-btn-primary" data-save><i class="fas fa-check"></i> Speichern</button>`,
   });
   const form = s.body.querySelector('form');
+  wireCombos(form);
   s.node.querySelector('[data-save]').addEventListener('click', async () => {
     const name = form.elements.name.value.trim();
     if (!name) { s.body.querySelector('.bz-lock-msg').textContent = 'Bitte einen Namen eingeben.'; form.elements.name.focus(); return; }
@@ -137,7 +135,7 @@ export function openCustomerForm(existing, { onSaved } = {}) {
       phone: form.elements.phone.value.trim(),
       email: form.elements.email.value.trim(),
       city: form.elements.city.value.trim(),
-      source: form.elements.source.value,
+      source: form.elements.source.value.trim(),
       note: form.elements.note.value.trim(),
     });
     s.close();

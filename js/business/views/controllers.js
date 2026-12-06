@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as db from '../db.js';
 import { bridge } from '../bridge.js';
 import { eur, esc, fmtDate, today, parseMoney, moneyInput } from '../util.js';
-import { openSheet, confirmDialog, toast, statusPill, qualityBar, sound } from '../ui.js';
+import { openSheet, confirmDialog, toast, statusPill, qualityBar, sound, comboField, wireCombos, problemsBox } from '../ui.js';
 import { openCustomerForm } from './customers.js';
 import { openWorkshop } from '../workshop.js';
 import { openReport } from '../report.js';
@@ -61,23 +61,28 @@ function card(c) {
   const profit = store.controllerProfit(c);
   const sold = c.status === 'sold';
   const q = store.qualityOf(c.quality?.after);
-  const done = store.WORKFLOW.filter(w => c.checks?.[w.k]).length;
+  const done = store.WORKFLOW.filter(w => store.workflowDone(c, w.k)).length;
   return `
     <button type="button" class="bz-ccard" data-cid="${c.id}">
       <div class="bz-ccard-top">
         <span class="bz-ccard-nr">#${c.nr}</span>
         ${statusPill(c.status, store.STATUS)}
       </div>
-      <div class="bz-ccard-title">${esc(c.model || 'Controller')}</div>
+      <div class="bz-ccard-title">${esc(c.model || 'Controller')}${problemCount(c)}</div>
       <div class="bz-ccard-sub">${esc([c.color, c.condition].filter(Boolean).join(' · ') || '—')}</div>
       <div class="bz-progress" aria-label="Fortschritt ${done} von ${store.WORKFLOW.length}">
-        ${store.WORKFLOW.map(w => `<span class="${c.checks?.[w.k] ? 'on' : ''}"></span>`).join('')}
+        ${store.WORKFLOW.map(w => `<span class="${store.workflowDone(c, w.k) ? 'on' : ''}"></span>`).join('')}
       </div>
       <div class="bz-ccard-foot">
         <span class="bz-muted">${q !== null ? `Qualität ${q} %` : `Einkauf ${eur(c.buyPrice)}`}</span>
         ${sold ? `<span class="bz-amount ${profit >= 0 ? 'pos' : 'neg'}">${profit >= 0 ? '+' : '−'}${eur(Math.abs(profit))}</span>` : ''}
       </div>
     </button>`;
+}
+
+function problemCount(c) {
+  const p = store.problemsOf(c).filter(x => x.level !== 'info');
+  return p.length ? ` <span class="bz-badge-warn" title="${esc(p.map(x => x.text).join(', '))}"><i class="fas fa-triangle-exclamation"></i> ${p.length}</span>` : '';
 }
 
 function customerOptions(selected) {
@@ -116,55 +121,42 @@ export function openControllerForm(existing, preset = {}) {
     ${!isNew ? `
     <div class="bz-detail-head">
       <div class="bz-detail-stat"><span>Gewinn</span><strong class="${c.status === 'sold' ? (profit >= 0 ? 'pos' : 'neg') : ''}">${c.status === 'sold' ? eur(profit) : 'offen'}</strong></div>
-      <div class="bz-detail-stat"><span>Qualität vorher</span>${qualityBar(qb)}</div>
-      <div class="bz-detail-stat"><span>Qualität nachher</span>${qualityBar(qa)}</div>
+      <div class="bz-detail-stat"><span>Sticks vorher</span>${qualityBar(qb)}</div>
+      <div class="bz-detail-stat"><span>Sticks nachher</span>${qualityBar(qa)}</div>
     </div>
-    <div class="bz-checklist">
-      ${store.WORKFLOW.map(w => `<label class="bz-check ${c.checks?.[w.k] ? 'on' : ''}"><input type="checkbox" name="chk_${w.k}" ${c.checks?.[w.k] ? 'checked' : ''}><i class="fas fa-check"></i><span>${w.label}</span></label>`).join('')}
-    </div>
-    ${c.isClone ? '<div class="bz-warn"><i class="fas fa-triangle-exclamation"></i> Achtung: Dieser Controller wurde als <strong>Fälschung</strong> erkannt.</div>' : ''}
+    ${problemsBox(store.problemsOf(c))}
     ` : ''}
 
     ${conn ? `<button type="button" class="bz-btn bz-btn-ghost bz-btn-block" data-take><i class="fas fa-plug-circle-check"></i> Angeschlossenen Controller übernehmen (${esc(conn.deviceName || conn.model)})</button>` : ''}
 
     <form class="bz-form" novalidate>
-      <fieldset>
-        <legend>Gerät</legend>
-        <div class="bz-row">
-          <label class="bz-field"><span>Modell</span>
-            <select name="model">${['', ...store.MODELS].map(m => `<option ${m === c.model ? 'selected' : ''} value="${esc(m)}">${m || 'Bitte wählen'}</option>`).join('')}</select>
-          </label>
-          <label class="bz-field"><span>Farbe</span><input name="color" value="${esc(c.color)}" placeholder="z. B. Weiß"></label>
-        </div>
-        <label class="bz-field"><span>Seriennummer</span><input name="serial" value="${esc(c.serial)}" placeholder="wird beim Anschließen automatisch erkannt"></label>
-        <label class="bz-field"><span>Zustand beim Kauf</span><input name="condition" value="${esc(c.condition)}" placeholder="z. B. linker Stick driftet"></label>
-        <label class="bz-field"><span>Was wurde gemacht?</span><input name="work" value="${esc(c.work)}" placeholder="z. B. beide Sticks getauscht, kalibriert"></label>
-        <label class="bz-field"><span>Status</span>
-          <select name="status">${Object.entries(store.STATUS).map(([k, s]) => `<option value="${k}" ${k === c.status ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
-        </label>
-      </fieldset>
-
-      <fieldset>
-        <legend>Einkauf</legend>
-        <div class="bz-row">
-          <label class="bz-field"><span>Einkaufspreis (€)</span><input name="buyPrice" inputmode="decimal" value="${moneyInput(c.buyPrice)}" placeholder="0,00"></label>
-          <label class="bz-field"><span>Gekauft am</span><input type="date" name="buyDate" value="${esc(c.buyDate || '')}"></label>
-        </div>
-        <label class="bz-field"><span>Gekauft von</span><select name="sellerId">${customerOptions(c.sellerId)}</select></label>
-        <label class="bz-field"><span>Ersatzteile (€)</span><input name="partsCost" inputmode="decimal" value="${moneyInput(c.partsCost)}" placeholder="z. B. 2 Joystick-Module"></label>
-      </fieldset>
+      ${comboField({ label: 'Modell', name: 'model', value: c.model, options: store.suggestions('model'), placeholder: 'z. B. DualSense' })}
+      ${comboField({ label: 'Farbe', name: 'color', value: c.color, options: store.suggestions('color'), placeholder: 'z. B. Weiß' })}
+      ${comboField({ label: 'Was ist kaputt?', name: 'condition', value: c.condition, options: store.suggestions('condition'), placeholder: 'z. B. Stickdrift links' })}
+      <label class="bz-field"><span>Status</span>
+        <select name="status">${Object.entries(store.STATUS).map(([k, st]) => `<option value="${k}" ${k === c.status ? 'selected' : ''}>${st.label}</option>`).join('')}</select>
+      </label>
+      ${comboField({ label: 'Einkaufspreis (€)', name: 'buyPrice', value: moneyInput(c.buyPrice), options: store.SUGGEST.buyPrice, placeholder: '0,00', money: true })}
 
       <fieldset class="bz-sell ${c.status === 'sold' ? '' : 'bz-collapsed'}">
         <legend>Verkauf</legend>
-        <div class="bz-row">
-          <label class="bz-field"><span>Verkaufspreis (€)</span><input name="sellPrice" inputmode="decimal" value="${moneyInput(c.sellPrice)}" placeholder="0,00"></label>
-          <label class="bz-field"><span>Verkauft am</span><input type="date" name="sellDate" value="${esc(c.sellDate || '')}"></label>
-        </div>
-        <label class="bz-field"><span>Verkauft an</span><select name="buyerId">${customerOptions(c.buyerId)}</select></label>
+        ${comboField({ label: 'Verkaufspreis (€)', name: 'sellPrice', value: moneyInput(c.sellPrice), options: store.SUGGEST.sellPrice, placeholder: '0,00', money: true })}
+        <label class="bz-field"><span>Verkauft an (optional)</span><select name="buyerId">${customerOptions(c.buyerId)}</select></label>
         <div class="bz-profit-preview"></div>
       </fieldset>
 
-      <label class="bz-field"><span>Notiz</span><textarea name="note" rows="2">${esc(c.note)}</textarea></label>
+      <details class="bz-more" ${c.partsCost || c.work || c.note ? 'open' : ''}>
+        <summary>Mehr Angaben <small>(optional)</small></summary>
+        ${comboField({ label: 'Ersatzteile (€)', name: 'partsCost', value: moneyInput(c.partsCost), options: store.SUGGEST.partsCost, placeholder: 'nur wenn Teile gekauft wurden', money: true })}
+        ${comboField({ label: 'Was wurde gemacht?', name: 'work', value: c.work, options: store.suggestions('work'), placeholder: 'z. B. Beide Stick-Module getauscht' })}
+        <div class="bz-row">
+          <label class="bz-field"><span>Gekauft am</span><input type="date" name="buyDate" value="${esc(c.buyDate || '')}"></label>
+          <label class="bz-field bz-sell-only"><span>Verkauft am</span><input type="date" name="sellDate" value="${esc(c.sellDate || '')}"></label>
+        </div>
+        <label class="bz-field"><span>Gekauft von</span><select name="sellerId">${customerOptions(c.sellerId)}</select></label>
+        <label class="bz-field"><span>Seriennummer</span><input name="serial" value="${esc(c.serial)}" placeholder="wird beim Anschließen automatisch erkannt"></label>
+        <label class="bz-field"><span>Notiz</span><textarea name="note" rows="2">${esc(c.note)}</textarea></label>
+      </details>
     </form>
 
     ${!isNew ? `
@@ -189,6 +181,7 @@ export function openControllerForm(existing, preset = {}) {
   const updatePreview = () => {
     const sold = f('status').value === 'sold';
     s.body.querySelector('.bz-sell').classList.toggle('bz-collapsed', !sold);
+    s.body.querySelector('.bz-sell-only').hidden = !sold;
     if (sold && !f('sellDate').value) f('sellDate').value = today();
     const p = parseMoney(f('sellPrice').value) - parseMoney(f('buyPrice').value) - parseMoney(f('partsCost').value);
     const prev = s.body.querySelector('.bz-profit-preview');
@@ -202,13 +195,14 @@ export function openControllerForm(existing, preset = {}) {
   updatePreview();
   if (preset.focusSell) setTimeout(() => f('sellPrice').focus(), 250);
 
-  s.body.querySelectorAll('.bz-check input').forEach(i => i.addEventListener('change', () => i.closest('.bz-check').classList.toggle('on', i.checked)));
+  wireCombos(s.body);
 
   s.body.querySelector('[data-take]')?.addEventListener('click', () => {
     const k = bridge.connection;
     if (!k) return;
     f('model').value = k.modelLabel || '';
     if (k.color) f('color').value = k.color;
+    [f('model'), f('color')].forEach(i => i.dispatchEvent(new Event('input', { bubbles: true })));
     if (k.serialNumber) f('serial').value = k.serialNumber;
     c.boardModel = k.boardModel || c.boardModel;
     c.firmware = k.firmware || c.firmware;
@@ -221,7 +215,7 @@ export function openControllerForm(existing, preset = {}) {
   s.node.querySelector('[data-save]').addEventListener('click', async () => {
     const data = {
       ...c,
-      model: f('model').value,
+      model: f('model').value.trim(),
       color: f('color').value.trim(),
       serial: f('serial').value.trim(),
       condition: f('condition').value.trim(),
@@ -237,7 +231,6 @@ export function openControllerForm(existing, preset = {}) {
       note: f('note').value.trim(),
       checks: { ...(c.checks || {}) },
     };
-    s.body.querySelectorAll('.bz-check input').forEach(i => { data.checks[i.name.slice(4)] = i.checked; });
     if (data.status !== 'sold') { data.sellDate = null; }
     const wasSold = existing?.status === 'sold';
     await store.saveController(data);

@@ -57,7 +57,7 @@ export function openNewMenu() {
       <div class="bz-action-grid">
         <button type="button" class="bz-action" data-a="buy"><i class="fas fa-cart-arrow-down"></i><span>Controller gekauft</span></button>
         <button type="button" class="bz-action" data-a="sell"><i class="fas fa-hand-holding-dollar"></i><span>Controller verkauft</span></button>
-        <button type="button" class="bz-action" data-a="expense"><i class="fas fa-receipt"></i><span>Ausgabe</span></button>
+        <button type="button" class="bz-action" data-a="expense"><i class="fas fa-receipt"></i><span>Ausgabe / Einnahme</span></button>
         <button type="button" class="bz-action" data-a="customer"><i class="fas fa-user-plus"></i><span>Kunde</span></button>
         <button type="button" class="bz-action bz-action-wide" data-a="workshop"><i class="fas fa-screwdriver-wrench"></i><span>Reparatur starten</span></button>
       </div>`,

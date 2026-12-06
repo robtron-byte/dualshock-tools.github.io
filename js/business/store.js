@@ -21,7 +21,64 @@ export const TX_TYPES = {
   income: { label: 'Sonstige Einnahme', sign: 1 },
 };
 
-export const SOURCES = ['Kleinanzeigen', 'Freunde', 'Schule', 'Familie', 'Instagram/TikTok', 'eBay', 'Sonstiges'];
+export const SOURCES = ['Kleinanzeigen', 'Freunde', 'Schule', 'Familie', 'Instagram/TikTok', 'eBay'];
+
+// Vorschläge für Eingabefelder (antippen oder selbst etwas eintragen).
+export const SUGGEST = {
+  model: ['DualSense', 'DualSense Edge', 'DualShock 4', 'PS VR2 Controller'],
+  color: ['Weiß', 'Schwarz', 'Grau Camouflage', 'Rot', 'Blau', 'Lila', 'Pink', 'Silber'],
+  condition: ['Stickdrift links', 'Stickdrift rechts', 'Stickdrift beide', 'Taste klemmt', 'Trigger defekt', 'Akku schwach', 'Gehäuse beschädigt'],
+  work: ['Linkes Stick-Modul getauscht', 'Rechtes Stick-Modul getauscht', 'Beide Stick-Module getauscht', 'Nur kalibriert', 'Gereinigt'],
+  buyPrice: ['10', '15', '20', '25', '30'],
+  sellPrice: ['35', '40', '45', '50', '55'],
+  partsCost: ['3', '5', '8', '10'],
+  expense: ['Joystick-Module', 'Porto / Versand', 'Werkzeug & Lötzinn', 'Verpackung', 'Gebühren'],
+  income: ['Reparatur für Kunden', 'Trinkgeld'],
+  source: SOURCES,
+};
+
+// Werte, die schon benutzt wurden, kommen zuerst (häufigste vorn).
+export function suggestions(key, { table = 'controllers', field = key, max = 8 } = {}) {
+  const count = new Map();
+  for (const x of db.list(table)) {
+    const v = (x[field] || '').toString().trim();
+    if (v && !/^\d+([.,]\d+)?$/.test(v)) count.set(v, (count.get(v) || 0) + 1);
+  }
+  const used = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => v);
+  return [...new Set([...used, ...(SUGGEST[key] || [])])].slice(0, max);
+}
+
+export const TEST_NAMES = {
+  usb: 'USB-Anschluss', buttons: 'Tasten', adaptive: 'Adaptive Trigger', haptic: 'Vibration',
+  lights: 'Beleuchtung', speaker: 'Lautsprecher', headphone: 'Kopfhörer-Anschluss',
+  microphone: 'Mikrofon', trackpad: 'Touchpad', imu: 'Bewegungssensor',
+};
+
+// Alles, was an einem Controller nicht stimmt – für Warnhinweise überall.
+export function problemsOf(c) {
+  if (!c) return [];
+  const out = [];
+  if (c.isClone) out.push({ level: 'bad', text: 'Nachbau / Fälschung erkannt' });
+  const tests = c.testsAfter || c.testsBefore;
+  if (tests) {
+    for (const [k, v] of Object.entries(tests)) {
+      if (v === false) out.push({ level: 'bad', text: `${TEST_NAMES[k] || k}: Test nicht bestanden` });
+    }
+  }
+  const m = c.quality?.after || c.quality?.before;
+  const which = c.quality?.after ? 'nach der Reparatur' : 'vor der Reparatur';
+  for (const side of ['left', 'right']) {
+    const st = m?.[side];
+    if (!st) continue;
+    const name = side === 'left' ? 'Linker Stick' : 'Rechter Stick';
+    if (st.center >= 0.03) out.push({ level: c.quality?.after ? 'bad' : 'info', text: `${name}: driftet in Ruhe (${which})` });
+    if (c.quality?.after && st.circ > 14) out.push({ level: 'warn', text: `${name}: Kreisform ungenau – Reichweite neu kalibrieren` });
+  }
+  if (c.battery?.low) out.push({ level: 'warn', text: 'Akku war fast leer' });
+  if (c.battery?.error) out.push({ level: 'bad', text: 'Akku meldet einen Fehler' });
+  if (['ready', 'sold'].includes(c.status) && !c.testsAfter && !c.testsBefore) out.push({ level: 'info', text: 'Komplett-Check (Tasten, Vibration …) noch nicht gemacht' });
+  return out;
+}
 
 export const WORKFLOW = [
   { k: 'check', label: 'Ankauf-Check' },
@@ -31,6 +88,11 @@ export const WORKFLOW = [
   { k: 'saved', label: 'Dauerhaft gespeichert' },
   { k: 'testAfter', label: 'Test nachher' },
 ];
+
+// Schritt erledigt? „Teile getauscht“ zählt auch als erledigt, wenn bewusst übersprungen.
+export function workflowDone(c, k) {
+  return k === 'repair' ? c?.checks?.repair !== undefined : !!c?.checks?.[k];
+}
 
 // Bei Kreisform zielt man auf 7–9 % Abweichung (wie ab Werk).
 export function circularityScore(err) {

@@ -101,7 +101,9 @@ export async function signIn(email, password) {
 // Liefert true, wenn direkt angemeldet; false, wenn erst die E-Mail bestätigt werden muss.
 export async function signUp(email, password) {
   try {
-    const d = await raw('/auth/v1/signup', { method: 'POST', body: { email, password } });
+    // Nach dem Klick auf den Bestätigungs-Link zurück auf diese Seite (muss in Supabase erlaubt sein).
+    const back = encodeURIComponent(location.origin + location.pathname);
+    const d = await raw(`/auth/v1/signup?redirect_to=${back}`, { method: 'POST', body: { email, password } });
     if (d?.access_token) { keepSession(d); return true; }
     return false;
   } catch (e) { throw niceAuthError(e); }

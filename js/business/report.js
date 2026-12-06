@@ -7,11 +7,7 @@ import * as db from './db.js';
 import { esc, fmtDate } from './util.js';
 import { toast } from './ui.js';
 
-const TEST_NAMES = {
-  usb: 'USB-Anschluss', buttons: 'Tasten', adaptive: 'Adaptive Trigger', haptic: 'Vibration',
-  lights: 'Beleuchtung', speaker: 'Lautsprecher', headphone: 'Kopfhörer-Anschluss',
-  microphone: 'Mikrofon', trackpad: 'Touchpad', imu: 'Bewegungssensor',
-};
+const { TEST_NAMES } = store;
 
 function testRows(tests) {
   if (!tests) return '<p class="muted">Kein Funktionstest gespeichert.</p>';
@@ -66,6 +62,7 @@ export function openReport(c) {
   ${measureRows(c.quality?.after)}
   <h2>Funktionstest</h2>
   ${testRows(c.testsAfter || c.testsBefore)}
+  ${(() => { const p = store.problemsOf(c).filter(x => x.level !== 'info'); return p.length ? `<h2>Hinweise</h2><ul>${p.map(x => `<li class="bad">${esc(x.text)}</li>`).join('')}</ul>` : ''; })()}
   <p class="note">Die Sticks wurden mit dem Werkzeug „DualShock Tools“ kalibriert und dauerhaft im Controller gespeichert.
   Eine Kreisform-Abweichung von 7–9 % entspricht dem Werkszustand und fühlt sich in Spielen am natürlichsten an.</p>
   <button class="print" onclick="window.print()">Drucken / als PDF speichern</button>
