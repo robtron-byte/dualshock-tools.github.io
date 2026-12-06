@@ -48,7 +48,7 @@ export function openReport(c) {
     <div class="muted">${fmtDate(new Date().toISOString())}</div>
   </header>
   <div class="grid">
-    <div><span>Controller</span>${esc(c.model || 'Controller')}${c.color ? ' · ' + esc(c.color) : ''}</div>
+    <div><span>Controller</span>${esc(store.controllerName(c))}</div>
     <div><span>Interne Nummer</span>#${c.nr}</div>
     <div><span>Seriennummer</span>${esc(c.serial || '–')}</div>
     <div><span>Platine</span>${esc(c.boardModel || '–')}</div>

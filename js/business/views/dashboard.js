@@ -2,7 +2,7 @@
 
 import * as store from '../store.js';
 import * as db from '../db.js';
-import { eur, esc, relTime, monthLabel } from '../util.js';
+import { eur, esc, relTime, monthLabel, fmtDate } from '../util.js';
 import { TIER_LABEL } from '../ui.js';
 import { openWorkshop } from '../workshop.js';
 import { openControllerForm } from './controllers.js';
@@ -133,9 +133,9 @@ function tiles(items, empty) {
   if (!items.length) return `<p class="bz-empty">${empty}</p>`;
   return `<div class="bz-tiles">${items.map(c => `
     <button type="button" class="bz-tile" data-cid="${c.id}">
-      <span class="bz-tile-icon"><i class="fas fa-gamepad"></i></span>
+      <img class="bz-tile-img" src="${store.controllerIcon(c)}" alt="" loading="lazy" width="52" height="52">
       <span class="bz-tile-nr">#${c.nr}</span>
-      <span class="bz-tile-title">${esc(c.model || 'Controller')}</span>
-      <span class="bz-tile-sub">${esc(c.color || '')}</span>
+      <span class="bz-tile-title">${esc(store.controllerName(c))}</span>
+      <span class="bz-tile-sub">${[store.serialTail(c) ? 'SN …' + esc(store.serialTail(c)) : '', esc(fmtDate(c.buyDate))].filter(Boolean).join(' · ')}</span>
     </button>`).join('')}</div>`;
 }

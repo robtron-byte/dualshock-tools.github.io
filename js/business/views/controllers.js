@@ -68,8 +68,14 @@ function card(c) {
         <span class="bz-ccard-nr">#${c.nr}</span>
         ${statusPill(c.status, store.STATUS)}
       </div>
-      <div class="bz-ccard-title">${esc(c.model || 'Controller')}${problemCount(c)}</div>
-      <div class="bz-ccard-sub">${esc([c.color, c.condition].filter(Boolean).join(' · ') || '—')}</div>
+      <div class="bz-ccard-id">
+        <img class="bz-ccard-img" src="${store.controllerIcon(c)}" alt="" loading="lazy" width="56" height="56">
+        <div class="bz-ccard-name">
+          <div class="bz-ccard-title">${esc(store.controllerName(c))}${problemCount(c)}</div>
+          <div class="bz-ccard-meta">${[store.serialTail(c) ? `<span title="Letzte 4 Zeichen der Seriennummer">SN …${esc(store.serialTail(c))}</span>` : '', c.buyDate ? `<span title="Gekauft am">${esc(fmtDate(c.buyDate))}</span>` : ''].filter(Boolean).join('<span aria-hidden="true">·</span>') || '<span>ohne Seriennummer</span>'}</div>
+        </div>
+      </div>
+      ${c.condition ? `<div class="bz-ccard-sub">${esc(c.condition)}</div>` : ''}
       <div class="bz-progress" aria-label="Fortschritt ${done} von ${store.WORKFLOW.length}">
         ${store.WORKFLOW.map(w => `<span class="${store.workflowDone(c, w.k) ? 'on' : ''}"></span>`).join('')}
       </div>
