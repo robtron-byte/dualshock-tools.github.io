@@ -311,6 +311,15 @@ export const TROPHIES = [
   { id: 'platinum', tier: 'platinum', title: 'Meister der Werkstatt', desc: 'Alle anderen Trophäen gesammelt.', test: (s, unlocked) => TROPHIES.filter(t => t.id !== 'platinum').every(t => unlocked[t.id]) },
 ];
 
+// Einmaliger Neustart der Trophäen und Werkstatt-Statistik (Serie, Rekord, perfekte Kalibrierungen),
+// damit der echte Betrieb bei null beginnt. Läuft pro Datenbank nur ein einziges Mal.
+export async function resetTrophiesOnce() {
+  if (db.get('meta', 'trophyReset1')) return;
+  if (db.get('meta', 'trophies')) await db.remove('meta', 'trophies', { silent: true });
+  if (db.get('meta', 'workshop')) await db.remove('meta', 'workshop', { silent: true });
+  await db.save('meta', { id: 'trophyReset1', at: new Date().toISOString() }, { silent: true });
+}
+
 const trophyListeners = new Set();
 export function onTrophy(fn) { trophyListeners.add(fn); }
 

@@ -1,7 +1,21 @@
 'use strict';
 
 import { sleep } from '../utils.js';
-import { l } from '../translations.js';
+import { l as tr } from '../translations.js';
+
+// Kurze deutsche Texte für die Werkstatt (sonst Übersetzung des Tools)
+const DE = {
+  'Stick center calibration': 'Mitte kalibrieren',
+  'Calibration in progress': 'Kalibrierung läuft',
+  'Start': "Los geht's",
+  'Continue': 'Weiter',
+  'Done': 'Fertig',
+  'Initializing...': 'Wird vorbereitet …',
+  'Sampling...': 'Wird gemessen …',
+  'Storing calibration...': 'Wird gespeichert …',
+  'Stick calibration completed': 'Mitte kalibriert',
+};
+const l = s => DE[s] || tr(s);
 
 /**
  * Calibration Center Modal Class

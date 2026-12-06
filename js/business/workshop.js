@@ -54,7 +54,7 @@ export function openWorkshop(controllerId = null) {
         <div class="bz-kicker">Reparatur-Modus</div>
         <div class="bz-ws-ctrl" id="bz-ws-ctrl">Kein Controller ausgewählt</div>
       </div>
-      <button type="button" class="bz-icon-btn" data-ws-close aria-label="Reparatur-Modus schließen"><i class="fas fa-xmark"></i></button>
+      <button type="button" class="bz-ws-exit" data-ws-close title="Reparatur-Modus beenden – alles ist schon gespeichert"><i class="fas fa-house"></i><span>Zur Startseite</span></button>
     </header>
     <nav class="bz-ws-steps" aria-label="Schritte"></nav>
     <div class="bz-ws-progress"><div class="bz-ws-progress-fill"></div></div>
@@ -68,7 +68,7 @@ export function openWorkshop(controllerId = null) {
 
   state = { node, step: 0, cid: controllerId, offs: [], measure: null, quick: null };
 
-  node.querySelector('[data-ws-close]').addEventListener('click', closeWorkshop);
+  node.querySelector('[data-ws-close]').addEventListener('click', () => { closeWorkshop(); document.querySelector('[data-nav="start"]')?.click(); });
   node.querySelector('[data-ws-prev]').addEventListener('click', () => go(state.step - 1));
   node.querySelector('[data-ws-next]').addEventListener('click', () => go(state.step + 1));
   node.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.modal.show, .bz-sheet-backdrop')) closeWorkshop(); });
@@ -193,11 +193,14 @@ function connectPanel(text) {
   return panel({
     art: `
       <div class="bz-ws-art">
-        <svg class="bz-art-connect" viewBox="0 0 240 120" aria-hidden="true">
-          <path class="pad" d="M60 40c10-14 30-16 60-16s50 2 60 16l14 36c6 18-8 30-22 22l-18-14H86L68 98c-14 8-28-4-22-22z"/>
-          <circle class="stick" cx="96" cy="64" r="9"/><circle class="stick" cx="144" cy="64" r="9"/>
-          <path class="cable" d="M120 24V6"/>
-          <circle class="plug" cx="120" cy="4" r="3"/>
+        <svg class="bz-art-connect" viewBox="0 -24 240 174" aria-hidden="true">
+          <path class="pad" d="M46 24C62 15 86 16 98 18H142C154 16 178 15 194 24C213 33 223 55 229 82C235 110 237 129 225 139C213 149 195 141 185 127L170 108C164 101 158 99 150 99H90C82 99 76 101 70 108L55 127C45 141 27 149 15 139C3 129 5 110 11 82C17 55 27 33 46 24Z"/>
+          <path class="detail" d="M86 22H154L150 60C150 64 147 66 143 66H97C93 66 90 64 90 60Z"/>
+          <path class="detail" d="M47 41h10v9h9v10h-9v9H47v-9h-9V50h9z"/>
+          <circle class="detail" cx="193" cy="42" r="6"/><circle class="detail" cx="193" cy="68" r="6"/><circle class="detail" cx="180" cy="55" r="6"/><circle class="detail" cx="206" cy="55" r="6"/>
+          <circle class="stick" cx="86" cy="86" r="12"/><circle class="stick" cx="154" cy="86" r="12"/>
+          <path class="cable" d="M120 18V-14"/>
+          <circle class="plug" cx="120" cy="-18" r="3.5"/>
         </svg>
       </div>`,
     title: noHid ? 'Bitte am PC öffnen' : 'Controller anschließen',
@@ -483,12 +486,17 @@ const RENDER = {
     if (c.status === 'bought' || c.status === 'repair') {
       c = await patchCtrl({ status: 'ready', checks: { calibrated: c.checks?.calibrated || !!(c.checks?.center || c.checks?.range) } });
     }
+    if (!state) return; // Reparatur-Modus wurde inzwischen geschlossen
     let resultInfo = null;
     if (qa !== null && !state.recorded?.[c.id]) {
       state.recorded = { ...(state.recorded || {}), [c.id]: true };
       resultInfo = await store.recordCalibrationResult(qa);
     }
+    if (!state) return;
     const ws = store.workshopStats();
+    // Bewusst ohne "?." im Vergleich: der Minifier dreht "x?.a >= 2" sonst so um, dass bei null abstürzt.
+    const streak = (resultInfo && resultInfo.streak) || 0;
+    const record = !!(resultInfo && resultInfo.record);
     stage.innerHTML = `
       <div class="bz-ws-panel bz-ws-finish">
         <div class="bz-score-ring" style="--q:${qa ?? 0}">
@@ -498,8 +506,8 @@ const RENDER = {
         </div>
         <h2 class="bz-ws-title">${qa === null ? 'Fertig' : qa >= 95 ? 'Präzisionsarbeit.' : qa >= 80 ? 'Sehr gut gemacht.' : 'Geschafft.'}</h2>
         <p class="bz-ws-text">${esc(store.controllerTitle(c))} ist jetzt <strong>bereit zum Verkauf</strong>${store.problemsOf(c).some(p => p.level === 'bad') ? ' – aber vorher die Hinweise unten klären' : ''}.
-          ${resultInfo?.record ? '<br>Neuer Qualitäts-Rekord!' : ''}
-          ${resultInfo?.streak >= 2 ? `<br>${resultInfo.streak} perfekte Kalibrierungen in Folge.` : ''}</p>
+          ${record ? '<br>Neuer Qualitäts-Rekord!' : ''}
+          ${streak >= 2 ? `<br>${streak} perfekte Kalibrierungen in Folge.` : ''}</p>
         ${problemsBox(store.problemsOf(ctrl()), { okText: 'Keine Auffälligkeiten gefunden.' })}
         ${qb !== null && qa !== null ? `
         <div class="bz-compare">

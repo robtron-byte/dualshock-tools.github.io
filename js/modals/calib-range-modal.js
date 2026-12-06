@@ -19,7 +19,7 @@ export class CalibRangeModal {
     this.rr_data = rr_data;
 
     // Progress tracking
-    this.buttonText = l("Done");
+    this.buttonText = "Fertig";
     this.leftNonZeroCount = 0;
     this.rightNonZeroCount = 0;
     this.leftFullCycles = 0;
@@ -262,9 +262,9 @@ export class CalibRangeModal {
       .attr('aria-valuenow', totalProgress);
 
     if(!this.hasSingleStick) {
-      $progressText.text(`${totalProgress}% (L:${this.leftFullCycles}/${this.requiredFullCycles}, R:${this.rightFullCycles}/${this.requiredFullCycles})`);
+      $progressText.text(`${totalProgress} % · Runden links ${this.leftFullCycles}/${this.requiredFullCycles} · rechts ${this.rightFullCycles}/${this.requiredFullCycles}`);
     } else {
-      $progressText.text(`${totalProgress}% (L:${this.leftFullCycles}/${this.requiredFullCycles})`);
+      $progressText.text(`${totalProgress} % · Runden ${this.leftFullCycles}/${this.requiredFullCycles}`);
     }
   }
 

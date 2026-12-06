@@ -44,7 +44,7 @@ export function openReport(c) {
     @media print{.print{display:none} body{padding:0}}
   </style></head><body>
   <header>
-    <div><div class="muted">${esc(profile.name || 'Controller-Werkstatt')}</div><h1>Prüfbericht</h1></div>
+    <div><div class="muted">${esc(profile.name || 'Drift King Werkstatt')}</div><h1>Prüfbericht</h1></div>
     <div class="muted">${fmtDate(new Date().toISOString())}</div>
   </header>
   <div class="grid">

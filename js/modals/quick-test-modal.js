@@ -34,6 +34,33 @@ const TEST_CLASSES = [
 
 const TEST_SEQUENCE = TEST_CLASSES.map(cls => cls.id);
 
+// Werkstatt: kurze, bildhafte Anleitung je Test (statt langer Texte)
+const GUIDE = {
+  usb:        { name: 'USB-Anschluss',     anim: 'wiggle', icon: 'fa-plug',          todo: 'Kabel am Controller vorsichtig hin und her wackeln', ok: 'Verbindung bricht nicht ab' },
+  buttons:    { name: 'Tasten',            anim: 'press',  icon: 'fa-gamepad',       todo: 'Jede Taste drücken, bis sie grün wird',           ok: 'Alle Tasten sind grün' },
+  trackpad:   { name: 'Touchpad',          anim: 'swipe',  icon: 'fa-fingerprint',   todo: 'Mit einem Finger malen, mit zwei Fingern tippen, einmal drücken', ok: 'Alle Häkchen sind grün' },
+  imu:        { name: 'Bewegungssensor',   anim: 'tilt',   icon: 'fa-compass',       todo: 'Controller einmal in jede Richtung drehen und kippen', ok: 'Alle Häkchen sind grün' },
+  adaptive:   { name: 'Adaptive Trigger',  anim: 'press',  icon: 'fa-hand-pointer',  todo: 'L2 und R2 ganz durchdrücken',                     ok: 'Die Trigger gehen schwer' },
+  haptic:     { name: 'Vibration',         anim: 'shake',  icon: 'fa-mobile-screen', todo: 'Controller in die Hand nehmen',                   ok: 'Er vibriert – erst stark, dann leicht' },
+  lights:     { name: 'Licht',             anim: 'glow',   icon: 'fa-lightbulb',     todo: 'Auf den Controller schauen',                      ok: 'Licht wechselt Rot → Grün → Blau, Lämpchen blinken' },
+  speaker:    { name: 'Lautsprecher',      anim: 'sound',  icon: 'fa-volume-high',   todo: 'Genau hinhören',                                  ok: 'Ein Ton kommt aus dem Controller' },
+  headphone:  { name: 'Kopfhörer-Buchse',  anim: 'sound',  icon: 'fa-headphones',    todo: 'Kopfhörer einstecken, dann „Test Speaker“ drücken', ok: 'Ton ist im Kopfhörer zu hören' },
+  microphone: { name: 'Mikrofon',          anim: 'sound',  icon: 'fa-microphone',    todo: 'Leicht ins Mikrofon pusten (unten am Controller)', ok: 'Die Anzeige schlägt aus' },
+};
+
+function guideHtml(testType) {
+  const g = GUIDE[testType];
+  if (!g) return '';
+  return `
+    <div class="bz-qt-guide">
+      <div class="bz-qt-anim bz-anim-${g.anim}" aria-hidden="true"><i class="fas ${g.icon}"></i></div>
+      <ol class="bz-qt-steps">
+        <li><span class="bz-qt-num">1</span><span><b>Mach:</b> ${g.todo}</span></li>
+        <li><span class="bz-qt-num">2</span><span><b>Klappt es?</b> ${g.ok}</span></li>
+      </ol>
+    </div>`;
+}
+
 /**
  * Quick Test Modal: hosts the individual test modules in an accordion,
  * owns the test sequence, results, navigation and skip management
@@ -216,12 +243,12 @@ export class QuickTestModal {
 
     if (passed) {
       $statusBadge.attr('class', 'badge bg-success me-2');
-      $statusBadge.text(l('Passed'));
+      $statusBadge.html('<i class="fas fa-check"></i> ok');
       $accordionItem.addClass('border-success');
       $accordionButton.css('backgroundColor', 'rgba(25, 135, 84, 0.1)'); // Light green background
     } else {
       $statusBadge.attr('class', 'badge bg-danger me-2');
-      $statusBadge.text(l('Failed'));
+      $statusBadge.html('<i class="fas fa-xmark"></i> defekt');
       $accordionItem.addClass('border-danger');
       $accordionButton.css('backgroundColor', 'rgba(220, 53, 69, 0.1)'); // Light red background
     }
@@ -389,6 +416,10 @@ export class QuickTestModal {
       $accordion.append(accordionItem);
     });
 
+    // Werkstatt: klare Knöpfe „Funktioniert“ / „Defekt“ (□ / ✕ am Controller)
+    $accordion.find('[id$="-pass-btn"]').html('<i class="fas fa-check"></i> Funktioniert <kbd>□</kbd>');
+    $accordion.find('[id$="-fail-btn"]').html('<i class="fas fa-xmark"></i> Defekt <kbd>✕</kbd>');
+
     // Re-initialize event listeners for the new accordion items
     this._initEventListeners();
   }
@@ -408,12 +439,12 @@ export class QuickTestModal {
    */
   _createAccordionItem(testType) {
     const cls = this.tests[testType].constructor;
-    const testName = l(cls.testName);
+    const testName = GUIDE[testType]?.name || l(cls.testName);
 
-    const testContent = this.tests[testType].content();
+    const testContent = `${guideHtml(testType)}<div class="bz-qt-orig">${this.tests[testType].content()}</div>`;
 
-    const notTested = l('Not tested');
-    const hide = l('hide');
+    const notTested = 'offen';
+    const hide = 'überspringen';
     return $(`
       <div class="accordion-item" id="${testType}-test-item">
         <h2 class="accordion-header">
@@ -656,7 +687,7 @@ export class QuickTestModal {
       const $accordionButton = $accordionItem.find('.accordion-button');
 
       $statusBadge.attr('class', 'badge bg-secondary me-2');
-      $statusBadge.text(l('Not tested'));
+      $statusBadge.text('offen');
       $accordionItem.removeClass('border-success border-danger');
       $accordionButton.css('backgroundColor', ''); // Clear background color
 
@@ -749,12 +780,12 @@ export class QuickTestModal {
     const totalProcessed = completed + skipped;
 
     if (totalProcessed === 0) {
-      $summary.text(l('No tests completed yet.'));
+      $summary.text('Noch nichts getestet.');
       $summary.attr('class', 'text-muted');
     } else {
-      let summaryText = `${completed}/${numTests} ${l("tests completed")}. ${passed} ${l("passed")}, ${completed - passed} ${l("failed")}.`;
+      let summaryText = `${completed} von ${numTests} getestet · ${passed} funktionieren · ${completed - passed} defekt`;
       if (skipped > 0) {
-        summaryText += ` ${skipped} ${l("skipped")}.`;
+        summaryText += ` · ${skipped} übersprungen`;
       }
       $summary.text(summaryText);
       $summary.attr('class', totalProcessed === numTests ? 'text-success' : 'text-info');

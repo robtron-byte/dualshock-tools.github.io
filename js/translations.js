@@ -52,21 +52,12 @@ export function lang_init(appState, handleLanguageChangeCb, welcomeModalCb) {
   }
   translationState.lang_orig_text[".title"] = document.title;
   
-  const force_lang = Storage.getString("force_lang");
-  if (force_lang != null) {
-    lang_set(force_lang, true).catch(error => {
-      console.error("Failed to set forced language:", error);
-    });
-  } else {
-    const nlang = navigator.language.replace('-', '_').toLowerCase();
-    const ljson = available_langs[nlang];
-    if(ljson) {
-      lang_translate(ljson["file"], nlang, ljson["direction"]).catch(error => {
-        console.error("Failed to load initial language:", error);
-      });
-    }
-  }
-  
+  // Werkstatt-Version: immer Deutsch, egal welche Sprache der Browser hat.
+  const de = available_langs["de_de"];
+  lang_translate(de["file"], "de_de", de["direction"]).catch(error => {
+    console.error("Failed to load German:", error);
+  });
+
   const langs = Object.keys(available_langs);
   const olangs = [
     '<li><a class="dropdown-item" href="#" onclick="lang_set(\'en_us\');">English</a></li>',
