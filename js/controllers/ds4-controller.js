@@ -6,8 +6,7 @@ import {
   buf2hex,
   dec2hex,
   dec2hex32,
-  format_mac_from_view,
-  la
+  format_mac_from_view
 } from '../utils.js';
 import { l } from '../translations.js';
 
@@ -169,7 +168,6 @@ class DS4Controller extends BaseController {
           deviceTypeText = l("original");
         }
       } catch(e) {
-        la("clone");
         is_clone = true;
         deviceTypeText = l("clone");
       }
@@ -202,7 +200,6 @@ class DS4Controller extends BaseController {
       const rare = this.isRare(hw_ver_minor);
       const disable_bits = is_clone ? 1 : 0; // 1: clone
 
-      la("ds4_get_info", { hw_version, board_model, bd_addr, is_clone });  // Collect Bluetooth address for analytics
 
       return { ok: true, infoItems, nv, disable_bits, rare };
     } catch(error) {
@@ -212,7 +209,6 @@ class DS4Controller extends BaseController {
   }
 
   async flash(progressCallback = null) {
-    la("ds4_flash");
     try {
       await this.nvsUnlock();
       const lockRes = await this.nvsLock();
@@ -225,7 +221,6 @@ class DS4Controller extends BaseController {
   }
 
   async reset() {
-    la("ds4_reset");
     try {
       await this.sendFeatureReport(0xa0, [4,1,0]);
     } catch(error) {
@@ -233,7 +228,6 @@ class DS4Controller extends BaseController {
   }
 
   async nvsLock() {
-    // la("ds4_nvlock");
     try {
       await this.sendFeatureReport(0xa0, [10,1,0]);
       return { ok: true };
@@ -243,7 +237,6 @@ class DS4Controller extends BaseController {
   }
 
   async nvsUnlock() {
-    // la("ds4_nvunlock");
     try {
       await this.sendFeatureReport(0xa0, [10,2,0x3e,0x71,0x7f,0x89]);
       return { ok: true };
@@ -258,7 +251,6 @@ class DS4Controller extends BaseController {
   }
 
   async calibrateRangeBegin() {
-    la("ds4_calibrate_range_begin");
     try {
       // Begin
       await this.sendFeatureReport(0x90, [1,1,2]);
@@ -269,7 +261,6 @@ class DS4Controller extends BaseController {
       const data2 = await this.receiveFeatureReport(0x92);
       const [d1, d2] = [data, data2].map(v => v.buffer.byteLength == 4 ? v.getUint32(0, false) : undefined);
       if(d1 != 0x91010201 || d2 != 0x920102ff) {
-        la("ds4_calibrate_range_begin_failed", {"d1": d1, "d2": d2});
         return {
           ok: false,
           error: new Error(`Stick range calibration begin failed: ${d1}, ${d2}`),
@@ -278,13 +269,11 @@ class DS4Controller extends BaseController {
       }
       return { ok: true };
     } catch(error) {
-      la("ds4_calibrate_range_begin_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateRangeEnd() {
-    la("ds4_calibrate_range_end");
     try {
       // Write
       await this.sendFeatureReport(0x90, [2,1,2]);
@@ -294,19 +283,16 @@ class DS4Controller extends BaseController {
       const data2 = await this.receiveFeatureReport(0x92);
       const [d1, d2] = [data, data2].map(v => v.getUint32(0, false));
       if(d1 != 0x91010202 || d2 != 0x92010201) {
-        la("ds4_calibrate_range_end_failed", {"d1": d1, "d2": d2});
         return { ok: false, code: 3, d1, d2 };
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds4_calibrate_range_end_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateSticksBegin() {
-    la("ds4_calibrate_sticks_begin");
     try {
       // Begin
       await this.sendFeatureReport(0x90, [1,1,1]);
@@ -317,7 +303,6 @@ class DS4Controller extends BaseController {
       const data2 = await this.receiveFeatureReport(0x92);
       const [d1, d2] = [data, data2].map(v => v.buffer.byteLength == 4 ? v.getUint32(0, false) : undefined);
       if(d1 != 0x91010101 || d2 != 0x920101ff) {
-        la("ds4_calibrate_sticks_begin_failed", {"d1": d1, "d2": d2});
         return {
           ok: false,
           error: new Error(`Stick center calibration begin failed: ${d1}, ${d2}`),
@@ -327,13 +312,11 @@ class DS4Controller extends BaseController {
 
       return { ok: true };
     } catch(error) {
-      la("ds4_calibrate_sticks_begin_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateSticksSample() {
-    la("ds4_calibrate_sticks_sample");
     try {
       // Sample
       await this.sendFeatureReport(0x90, [3,1,1]);
@@ -344,7 +327,6 @@ class DS4Controller extends BaseController {
       const data2 = await this.receiveFeatureReport(0x92);
       if(data.getUint32(0, false) != 0x91010101 || data2.getUint32(0, false) != 0x920101ff) {
         const [d1, d2] = [data, data2].map(v => dec2hex32(v.getUint32(0, false)));
-        la("ds4_calibrate_sticks_sample_failed", {"d1": d1, "d2": d2});
         return { ok: false, code: 2, d1, d2 };
       }
       return { ok: true };
@@ -354,7 +336,6 @@ class DS4Controller extends BaseController {
   }
 
   async calibrateSticksEnd() {
-    la("ds4_calibrate_sticks_end");
     try {
       // Write
       await this.sendFeatureReport(0x90, [2,1,1]);
@@ -364,13 +345,11 @@ class DS4Controller extends BaseController {
       const data2 = await this.receiveFeatureReport(0x92);
       if(data.getUint32(0, false) != 0x91010102 || data2.getUint32(0, false) != 0x92010101) {
         const [d1, d2] = [data, data2].map(v => dec2hex32(v.getUint32(0, false)));
-        la("ds4_calibrate_sticks_end_failed", {"d1": d1, "d2": d2});
         return { ok: false, code: 3, d1, d2 };
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds4_calibrate_sticks_end_failed", {"r": error});
       return { ok: false, error };
     }
   }

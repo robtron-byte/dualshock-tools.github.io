@@ -1,6 +1,6 @@
 'use strict';
 
-import { la } from './utils.js';
+import {  } from './utils.js';
 import { Storage } from './storage.js';
 
 // Alphabetical order
@@ -61,7 +61,6 @@ export function lang_init(appState, handleLanguageChangeCb, welcomeModalCb) {
     const nlang = navigator.language.replace('-', '_').toLowerCase();
     const ljson = available_langs[nlang];
     if(ljson) {
-      la("lang_init", {"l": nlang});
       lang_translate(ljson["file"], nlang, ljson["direction"]).catch(error => {
         console.error("Failed to load initial language:", error);
       });
@@ -82,7 +81,6 @@ export function lang_init(appState, handleLanguageChangeCb, welcomeModalCb) {
 }
 
 async function lang_set(lang, skip_modal=false) {
-  la("lang_set", { l: lang });
   
   lang_reset_page();
   if(lang != "en_us") {

@@ -1,6 +1,6 @@
 'use strict';
 
-import { sleep, la } from '../utils.js';
+import { sleep } from '../utils.js';
 import { l } from '../translations.js';
 
 /**
@@ -48,7 +48,6 @@ export class CalibCenterModal {
    * Open the calibration modal
    */
   async open() {
-    la("calib_open");
     this.calibrationGenerator = this.calibrationSteps();
     await this.next();
     new bootstrap.Modal(document.getElementById('calibCenterModal'), {}).show();
@@ -58,7 +57,6 @@ export class CalibCenterModal {
    * Proceed to the next calibration step (legacy method)
    */
   async next() {
-    la("calib_next");
     const result = await this.calibrationGenerator.next();
     if (result.done) {
       this.calibrationGenerator = null;
@@ -70,12 +68,10 @@ export class CalibCenterModal {
    */
   async* calibrationSteps() {
     // Step 1: Initial setup
-    la("calib_step", {"i": 1});
     this._updateUI(1, "Stick center calibration", "Start", true);
     yield 1;
 
     // Step 2: Initialize calibration
-    la("calib_step", {"i": 2});
     this._showSpinner("Initializing...");
     await sleep(100);
     await this._multiCalibSticksBegin();
@@ -86,7 +82,6 @@ export class CalibCenterModal {
 
     // Steps 3-5: Sample calibration data
     for (let sampleStep = 3; sampleStep <= 5; sampleStep++) {
-      la("calib_step", {"i": sampleStep});
       this._showSpinner("Sampling...");
       await sleep(150);
       await this._multiCalibSticksSample();
@@ -97,7 +92,6 @@ export class CalibCenterModal {
     }
 
     // Step 6: Final sampling and storage
-    la("calib_step", {"i": 6});
     this._showSpinner("Sampling...");
     await this._multiCalibSticksSample();
     await sleep(200);

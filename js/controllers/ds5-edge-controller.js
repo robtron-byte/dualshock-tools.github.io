@@ -1,7 +1,7 @@
 'use strict';
 
 import DS5Controller from './ds5-controller.js';
-import { sleep, dec2hex32, la, lf } from '../utils.js';
+import { sleep, dec2hex32 } from '../utils.js';
 import { l } from "../translations.js";
 
 /**
@@ -58,7 +58,6 @@ class DS5EdgeController extends DS5Controller {
   }
 
   async flash(progressCallback = null) {
-    la("ds5_edge_flash");
     try {
       const ret = await this.flashModules(progressCallback);
       if(ret) {
@@ -90,7 +89,6 @@ class DS5EdgeController extends DS5Controller {
       const l_bc = td.decode(l_data.buffer.slice(21, 21+17));
       return [l_bc, r_bc];
     } catch(error) {
-      la("ds5_edge_barcode_modules_failed", {"r": error});
       throw new Error(l("Cannot read module barcodes"), { cause: error });
     }
   }
@@ -129,7 +127,6 @@ class DS5EdgeController extends DS5Controller {
   }
 
   async flashModules(progressCallback) {
-    la("ds5_edge_flash_modules");
     try {
       progressCallback(0);
 
@@ -173,7 +170,6 @@ class DS5EdgeController extends DS5Controller {
 
       return true;
     } catch(error) {
-      la("ds5_edge_flash_modules_failed", {"r": error});
       throw error;
     }
   }
@@ -202,7 +198,6 @@ class DS5EdgeController extends DS5Controller {
   }
 
   async calibrateSticksEnd() {
-    la("ds5_calibrate_sticks_end");
     try {
       // Write
       await this.sendFeatureReport(0x82, [2,1,1]);
@@ -211,7 +206,6 @@ class DS5EdgeController extends DS5Controller {
 
       if(data.getUint32(0, false) != 0x83010101) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_sticks_failed", {"s": 3, d1});
         return { ok: false, code: 4, d1 };
       }
 
@@ -219,19 +213,16 @@ class DS5EdgeController extends DS5Controller {
       data = await this.receiveFeatureReport(0x83);
       if(data.getUint32(0, false) != 0x83010103 && data.getUint32(0, false) != 0x83010312) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_sticks_failed", {"s": 3, d1});
         return { ok: false, code: 5, d1 };
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_sticks_end_failed", {"r": error});
       return { ok: false, error };
     }
   }
 
   async calibrateRangeEnd() {
-    la("ds5_calibrate_range_end");
     try {
       // Write
       await this.sendFeatureReport(0x82, [2,1,2]);
@@ -241,7 +232,6 @@ class DS5EdgeController extends DS5Controller {
 
       if(data.getUint32(0, false) != 0x83010201) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_range_end_failed", {d1});
         return { ok: false, code: 4, d1 };
       }
 
@@ -249,13 +239,11 @@ class DS5EdgeController extends DS5Controller {
       data = await this.receiveFeatureReport(0x83)
       if(data.getUint32(0, false) != 0x83010203) {
         const d1 = dec2hex32(data.getUint32(0, false));
-        la("ds5_calibrate_range_end_failed", {d1});
         return { ok: false, code: 5, d1 };
       }
 
       return { ok: true };
     } catch(error) {
-      la("ds5_calibrate_range_end_failed", {"r": error});
       return { ok: false, error };
     }
   }
