@@ -1039,3 +1039,28 @@ $tiers: ("bronze": (#e3a173, #8a4f2a), "silver": (#e9eef6, #8792a6), "gold": (#f
 }
 .bz-ws-art:has(.bz-art-connect) { height: 190px; }
 @media (max-width: 600px) { .bz-ws-art:has(.bz-art-connect) { height: 165px; } .bz-art-connect { width: 190px; height: 138px; } }
+
+/* ---------- Handy-Tastatur: immer scrollbar bleiben ---------- */
+// Fest positionierte Ebenen folgen dem sichtbaren Bereich (iPhone schiebt sonst alles hinter die Tastatur).
+.bz-lock, .bz-sheet-backdrop, .bz-ws {
+  inset: auto; left: 0; right: 0;
+  top: var(--bz-vtop, 0px);
+  height: var(--bz-vh, 100%);
+}
+// Sperrbildschirm scrollt, die Karte bleibt mittig, solange Platz ist.
+.bz-lock {
+  display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  .bz-lock-card { margin: auto; flex: none; }
+}
+.bz-sheet { max-height: min(92vh, calc(var(--bz-vh, 100vh) - 12px)); }
+.bz-sheet-body { -webkit-overflow-scrolling: touch; min-height: 0; flex: 1 1 auto; }
+// Bei offener Tastatur: Platz sparen und Ebenen nicht verdecken
+html.bz-kb-open {
+  .bz-fab, .bz-toasts { display: none; }
+  .bz-sheet { border-radius: 20px 20px 0 0; }
+  .bz-ws-foot { display: none; }
+  .bz-lock { padding-top: 12px; padding-bottom: 12px; }
+}
+// Hintergrund-Flecken fest hinter dem Sperrbildschirm, damit sie keine Scrollfläche erzeugen
+.bz-lock-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.bz-lock-card { z-index: 1; }

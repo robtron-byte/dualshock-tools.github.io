@@ -117,40 +117,28 @@ export async function signOutNow() {
   location.reload();
 }
 
-function renderCloudLogin(mode, message = '', done) {
+function renderCloudLogin(message = '', done) {
   const box = $('#bz-lock-form');
-  const isSignup = mode === 'signup';
   box.innerHTML = `
-    <h1 class="bz-lock-title">${isSignup ? 'Online-Konto anlegen' : 'Anmelden'}</h1>
-    <p class="bz-lock-sub">${isSignup
-      ? 'Einmalig: Konto für die Online-Datenbank anlegen. Danach sind Handy und PC immer auf demselben Stand.'
-      : 'Melde dich mit dem Online-Konto an. Auf jedem Gerät nur einmal nötig.'}</p>
+    <h1 class="bz-lock-title">Anmelden</h1>
+    <p class="bz-lock-sub">Melde dich mit deinem Online-Konto an. Auf jedem Gerät nur einmal nötig.</p>
     <form autocomplete="on" novalidate>
       <label class="bz-field">
         <span>E-Mail</span>
         <input type="email" id="bz-mail" autocomplete="username" inputmode="email" value="${esc(lastEmail())}" required>
       </label>
       <label class="bz-field">
-        <span>Passwort für das Online-Konto${isSignup ? ' (mind. 8 Zeichen)' : ''}</span>
-        <input type="password" id="bz-cpw1" autocomplete="${isSignup ? 'new-password' : 'current-password'}" required>
+        <span>Passwort</span>
+        <input type="password" id="bz-cpw1" autocomplete="current-password" required>
       </label>
-      ${isSignup ? `
-      <label class="bz-field">
-        <span>Noch einmal eingeben</span>
-        <input type="password" id="bz-cpw2" autocomplete="new-password" required>
-      </label>` : ''}
       <div class="bz-lock-msg" role="alert">${esc(message)}</div>
       <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-block bz-btn-lg" id="bz-cloud-submit">
-        <span>${isSignup ? 'Konto anlegen' : 'Anmelden'}</span>
+        <span>Anmelden</span>
         <i class="fas fa-arrow-right"></i>
       </button>
-    </form>
-    <div class="bz-lock-links">
-      <button type="button" class="bz-link" id="bz-cloud-switch">${isSignup ? 'Ich habe schon ein Konto' : 'Noch kein Konto? Hier anlegen'}</button>
-    </div>`;
+    </form>`;
   const mail = box.querySelector('#bz-mail');
   (mail.value ? box.querySelector('#bz-cpw1') : mail).focus();
-  box.querySelector('#bz-cloud-switch').addEventListener('click', () => renderCloudLogin(isSignup ? 'login' : 'signup', '', done));
   onSubmit(box.querySelector('form'), async () => {
     const btn = $('#bz-cloud-submit');
     if (btn.disabled) return;
@@ -158,22 +146,12 @@ function renderCloudLogin(mode, message = '', done) {
     const email = mail.value.trim();
     const pw = box.querySelector('#bz-cpw1').value;
     if (!/^\S+@\S+\.\S+$/.test(email)) return (msg.textContent = 'Bitte eine gültige E-Mail-Adresse eingeben.');
-    if (isSignup) {
-      if (pw.length < 8) return (msg.textContent = 'Bitte mindestens 8 Zeichen verwenden.');
-      if (pw !== box.querySelector('#bz-cpw2').value) return (msg.textContent = 'Die beiden Eingaben sind nicht gleich.');
-    }
+    if (!pw) return (msg.textContent = 'Bitte das Passwort eingeben.');
     btn.disabled = true;
     btn.classList.add('loading');
     try {
       rememberEmail(email);
-      if (isSignup) {
-        const direct = await cloud.signUp(email, pw);
-        if (!direct) {
-          return renderCloudLogin('login', 'Fast geschafft: Wir haben dir eine E-Mail geschickt. Bitte den Link darin anklicken und dich dann hier anmelden.', done);
-        }
-      } else {
-        await cloud.signIn(email, pw);
-      }
+      await cloud.signIn(email, pw);
       done();
     } catch (e) {
       btn.disabled = false;
@@ -184,7 +162,7 @@ function renderCloudLogin(mode, message = '', done) {
 }
 
 function cloudLogin() {
-  return new Promise(resolve => renderCloudLogin(lastEmail() ? 'login' : 'signup', '', resolve));
+  return new Promise(resolve => renderCloudLogin('', resolve));
 }
 
 function renderError(e) {
