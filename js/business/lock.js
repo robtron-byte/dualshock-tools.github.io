@@ -4,7 +4,7 @@
 
 import * as db from './db.js';
 import { confirmDialog, openSheet } from './ui.js';
-import { esc } from './util.js';
+import { esc, onSubmit } from './util.js';
 
 const AUTO_LOCK_MS = 30 * 60 * 1000;
 let failed = 0;
@@ -40,7 +40,7 @@ function render(mode, message = '') {
         <input type="password" id="bz-pw2" autocomplete="new-password" required minlength="4">
       </label>` : ''}
       <div class="bz-lock-msg" role="alert">${esc(message)}</div>
-      <button type="submit" class="bz-btn bz-btn-primary bz-btn-block bz-btn-lg" id="bz-lock-submit">
+      <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-block bz-btn-lg" id="bz-lock-submit">
         <span>${isSetup ? 'Passwort festlegen' : 'Entsperren'}</span>
         <i class="fas fa-arrow-right"></i>
       </button>
@@ -52,8 +52,8 @@ function render(mode, message = '') {
     </div>`;
 
   const form = box.querySelector('form');
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
+  onSubmit(form, async () => {
+    if ($('#bz-lock-submit').disabled) return;
     const pw1 = $('#bz-pw1').value;
     const btn = $('#bz-lock-submit');
     const msg = box.querySelector('.bz-lock-msg');

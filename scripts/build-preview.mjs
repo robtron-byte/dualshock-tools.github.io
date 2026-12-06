@@ -11,7 +11,7 @@ await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(OUT, { recursive: true });
 
 const bundle = await rollup({ input: 'js/business/preview.js', plugins: [nodeResolve()] });
-await bundle.write({ file: `${OUT}/app.js`, format: 'es' });
+await bundle.write({ file: `${OUT}/app.js`, format: 'iife' });
 await bundle.close();
 
 const css = sass.compile('scss/business.scss', { style: 'expanded', silenceDeprecations: ['global-builtin'] }).css;
@@ -29,7 +29,7 @@ html = html.slice(0, start) + `
         </div>
 ` + html.slice(end + '<!-- TOOL:END -->'.length);
 html = html
-  .replace('<script type="module" src="js/core.js"></script>', '<script type="module" src="app.js"></script>')
+  .replace('<script type="module" src="js/core.js"></script>', '<script src="app.js" defer></script>')
   .replace('<link rel="stylesheet" href="css/main.css">', '')
   .replace('<link rel="stylesheet" href="css/finetune.css">', '')
   .replace('<link rel="stylesheet" href="css/business.css">', '<link rel="stylesheet" href="app.css">')

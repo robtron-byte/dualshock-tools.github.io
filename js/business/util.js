@@ -80,3 +80,14 @@ export function download(filename, content, mime) {
 }
 
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// Formular-Absenden ohne echtes submit (in abgeschotteten Rahmen blockiert):
+// Klick auf [data-submit] oder Enter in einem Eingabefeld ruft fn auf.
+export function onSubmit(form, fn) {
+  const run = e => { e?.preventDefault?.(); fn(e); };
+  form.addEventListener('submit', e => e.preventDefault());
+  form.querySelectorAll('[data-submit]').forEach(b => b.addEventListener('click', run));
+  form.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox]):not([type=radio])')) run(e);
+  });
+}

@@ -7,7 +7,7 @@
 import * as store from './store.js';
 import * as db from './db.js';
 import { bridge } from './bridge.js';
-import { esc, eur, parseMoney, moneyInput, today, reducedMotion } from './util.js';
+import { esc, eur, parseMoney, moneyInput, today, reducedMotion, onSubmit } from './util.js';
 import { toast, sound, lightWave, qualityBar } from './ui.js';
 import { openReport } from './report.js';
 import { CIRCULARITY_DATA_SIZE, calculateCircularityError } from '../stick-renderer.js';
@@ -273,7 +273,7 @@ const RENDER = {
               <label class="bz-field"><span>Farbe</span><input name="color" value="${esc(k?.color || '')}" placeholder="z. B. Weiß"></label>
             </div>
             <label class="bz-field"><span>Zustand beim Kauf</span><input name="condition" placeholder="z. B. linker Stick driftet"></label>
-            <button type="submit" class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block"><i class="fas fa-plus"></i> Als neuen Controller anlegen</button>
+            <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block"><i class="fas fa-plus"></i> Als neuen Controller anlegen</button>
           </form>
           ${open.length ? `
           <div class="bz-ws-or"><span>oder vorhandenen wählen</span></div>
@@ -298,9 +298,11 @@ const RENDER = {
       go(2);
     });
     stage.querySelector('[data-other]')?.addEventListener('click', () => { state.cid = null; state.forceNew = true; render(); });
-    stage.querySelector('form')?.addEventListener('submit', async e => {
-      e.preventDefault();
-      const f = e.target.elements;
+    const newForm = stage.querySelector('form');
+    if (newForm) onSubmit(newForm, async () => {
+      if (newForm.dataset.busy) return;
+      newForm.dataset.busy = '1';
+      const f = newForm.elements;
       const saved = await store.saveController({
         model: k?.modelLabel || '',
         color: f.color.value.trim(),
@@ -345,13 +347,12 @@ const RENDER = {
           <label class="bz-field"><span>Was wurde gemacht?</span><input name="work" value="${esc(c.work || '')}" placeholder="z. B. beide Joystick-Module getauscht"></label>
           <label class="bz-check big ${c.checks?.repair ? 'on' : ''}"><input type="checkbox" name="done" ${c.checks?.repair ? 'checked' : ''}><i class="fas fa-check"></i><span>Sticks sind getauscht</span></label>
           <div class="bz-warn subtle"><i class="fas fa-circle-info"></i> Ohne Tausch kann eine Kalibrierung den Drift sogar verschlimmern.</div>
-          <button type="submit" class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block">Speichern und weiter <i class="fas fa-chevron-right"></i></button>
+          <button type="button" data-submit class="bz-btn bz-btn-primary bz-btn-lg bz-btn-block">Speichern und weiter <i class="fas fa-chevron-right"></i></button>
         </form>`,
     });
     const form = stage.querySelector('form');
     form.elements.done.addEventListener('change', e => e.target.closest('.bz-check').classList.toggle('on', e.target.checked));
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
+    onSubmit(form, async () => {
       const f = form.elements;
       await patchCtrl({
         partsCost: parseMoney(f.partsCost.value),

@@ -38,7 +38,7 @@ export function go(view, opts = {}) {
   });
   document.body.dataset.bzView = view;
   document.getElementById('bz-top-title').textContent = VIEWS[view].title;
-  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+  try { if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view); } catch { /* Vorschau-Rahmen */ }
   refresh(opts);
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' });
 }
