@@ -14,6 +14,7 @@ import { renderMoney, openTransactionForm } from './views/money.js';
 import { openSettings } from './views/settings.js';
 import { openWorkshop } from './workshop.js';
 import { openSheet, toast } from './ui.js';
+import { initViewportFix } from './viewport.js';
 
 export { bridge };
 
@@ -149,6 +150,7 @@ function initShell() {
 }
 
 export async function initBusiness() {
+  initViewportFix();
   await requireUnlock();
   try { await store.resetTrophiesOnce(); } catch (e) { console.warn('Trophäen-Neustart:', e); }
   initShell();

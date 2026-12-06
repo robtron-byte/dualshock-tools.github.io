@@ -84,9 +84,6 @@ function niceAuthError(e) {
   if (e.code === 'offline') return e;
   if (e.code === 'invalid_credentials' || /invalid login/i.test(e.message)) return new CloudError('E-Mail oder Passwort stimmt nicht.', e);
   if (e.code === 'email_not_confirmed') return new CloudError('Die E-Mail-Adresse ist noch nicht bestätigt. Bitte auf den Link in der Bestätigungs-Mail klicken.', e);
-  if (e.code === 'user_already_exists') return new CloudError('Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.', e);
-  if (e.code === 'weak_password') return new CloudError('Das Passwort ist zu schwach. Bitte mindestens 8 Zeichen verwenden.', e);
-  if (e.code === 'signup_disabled') return new CloudError('Neue Konten sind abgeschaltet. Bitte mit dem bestehenden Konto anmelden.', e);
   if (e.code === 'over_email_send_rate_limit' || e.status === 429) return new CloudError('Zu viele Versuche. Bitte später noch einmal probieren.', e);
   return new CloudError(`Anmeldung fehlgeschlagen: ${e.message}`, e);
 }
@@ -95,17 +92,6 @@ export async function signIn(email, password) {
   try {
     const d = await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
     return keepSession(d);
-  } catch (e) { throw niceAuthError(e); }
-}
-
-// Liefert true, wenn direkt angemeldet; false, wenn erst die E-Mail bestätigt werden muss.
-export async function signUp(email, password) {
-  try {
-    // Nach dem Klick auf den Bestätigungs-Link zurück auf diese Seite (muss in Supabase erlaubt sein).
-    const back = encodeURIComponent(location.origin + location.pathname);
-    const d = await raw(`/auth/v1/signup?redirect_to=${back}`, { method: 'POST', body: { email, password } });
-    if (d?.access_token) { keepSession(d); return true; }
-    return false;
   } catch (e) { throw niceAuthError(e); }
 }
 
