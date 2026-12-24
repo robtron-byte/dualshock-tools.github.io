@@ -41,7 +41,7 @@ html = html
   .replace('<link rel="stylesheet" href="css/finetune.css">', '')
   .replace('<link rel="stylesheet" href="css/business.css">', '<link rel="stylesheet" href="app.css">')
   .replace(/<link rel="(apple-touch-icon|icon|manifest|shortcut icon)"[^>]*>\n?/g, '')
-  .replace('<title>Controller-Werkstatt</title>', '<title>Controller-Werkstatt (Vorschau)</title>')
+  .replace('<title>Controller Werkstatt</title>', '<title>Controller Werkstatt (Vorschau)</title>')
   .replace('<div class="bz-memory-note">', `<div class="bz-preview-note"><i class="fas fa-eye"></i> <span><strong>Vorschau.</strong> Bitte nur Testdaten eingeben. Sicherung, Excel-Export und Prüfbericht funktionieren hier nicht – auf der echten Seite schon.</span></div>
       <div class="bz-memory-note">`);
 await fs.writeFile(`${OUT}/index.html`, html);
