@@ -415,15 +415,6 @@
     </div>
   </div>
 
-  <!-- Alert Messages Container -->
-  <div class="container-fluid fixed-bottom " style="z-index: 1040; pointer-events: none; bottom: 70px;">
-    <div class="container">
-      <div id="alert-container" class="mb-3" style="pointer-events: auto;">
-        <!-- Alert messages will be dynamically inserted here -->
-      </div>
-    </div>
-  </div>
-
   <!-- About drift and this utility -->
   <div id="aboutdrift" style="position: fixed; bottom: 6em; left: 0; right: 0; z-index: 0; display: none;">
     <div class="container">
@@ -468,6 +459,15 @@
       </section>
     </main>
     <button type="button" class="bz-fab" id="bz-fab" aria-label="Neu anlegen"><i class="fas fa-plus"></i><span>Neu</span></button>
+  </div>
+
+  <!-- Meldungen: außerhalb der Ansichten, damit sie auch über dem Reparatur-Modus sichtbar sind -->
+  <div class="container-fluid fixed-bottom " style="z-index: 3150; pointer-events: none; bottom: 70px;">
+    <div class="container">
+      <div id="alert-container" class="mb-3" style="pointer-events: auto;">
+        <!-- Alert messages will be dynamically inserted here -->
+      </div>
+    </div>
   </div>
 </body>
 </html>

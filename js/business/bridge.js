@@ -16,6 +16,7 @@ export const bridge = {
 
   emit(type, detail = {}) {
     if (type === 'connected') {
+      if (!detail.demo) this.stopDemo(); // echter Controller: ab jetzt nichts mehr simulieren
       detail.modelLabel = MODEL_LABELS[detail.model] || 'Sonstiges';
       this.connection = detail;
     }
@@ -59,8 +60,17 @@ export const bridge = {
 // Liefert simulierte Stick-Werte; Kalibrieren/Speichern werden nur simuliert.
 
 bridge.demo = null;
+let realGetController = null;
+
+bridge.stopDemo = function () {
+  if (!this.demo) return;
+  this.demo = null;
+  this.getController = realGetController;
+  this.connection = null;
+};
 
 bridge.startDemo = function () {
+  if (!this.demo) realGetController = this.getController;
   const demo = { repaired: false, phase: 'rest', t0: performance.now() };
   this.demo = demo;
   const stickAt = (side, now) => {
@@ -92,6 +102,7 @@ bridge.startDemo = function () {
 
 bridge.demoSimulate = function (type) {
   setTimeout(() => {
+    if (!this.demo) return;
     if (type === 'flash') this.emit('flashed', { success: true });
     else this.emit('calibrated', { type, success: true, message: 'Demo' });
   }, 1200);
