@@ -335,18 +335,6 @@ async function continue_connection({data, device}) {
     Storage.lastConnectedController.set(lastConnectedInfo);
     updateLastConnectedInfo();
 
-    // Business-Teil informieren (Controller-Datenbank, Reparatur-Modus)
-    const infoValue = (...keys) => info.infoItems?.find(it => keys.map(k => l(k)).includes(it.key))?.value;
-    bridge.emit('connected', {
-      model,
-      deviceName,
-      serialNumber,
-      boardModel: lastConnectedInfo.boardModel || null,
-      color: lastConnectedInfo.color || null,
-      firmware: infoValue("FW Build Date", "Build Date", "SW Version") || null,
-      isClone,
-    });
-
     // Initialize SVG controller based on model
     await init_svg_controller(model);
     if (model === "DS5_Edge") {
@@ -417,6 +405,21 @@ async function continue_connection({data, device}) {
         console.warn('Could not save finetune history:', e);
       }
     }
+
+    // Business-Teil informieren (Controller-Datenbank, Reparatur-Modus). Erst
+    // jetzt, wo alles eingelesen ist: sonst könnte eine Kalibrierung dazwischenfunken.
+    if (!controller?.isConnected()) return;
+    const infoValue = (...keys) => info.infoItems?.find(it => keys.map(k => l(k)).includes(it.key))?.value;
+    bridge.emit('connected', {
+      model,
+      deviceName,
+      serialNumber,
+      boardModel: lastConnectedInfo.boardModel || null,
+      color: lastConnectedInfo.color || null,
+      firmware: infoValue("FW Build Date", "Build Date", "SW Version") || null,
+      isClone,
+      outdatedFirmware: (info.disable_bits & 2) !== 0,
+    });
   } catch(err) {
     await disconnect();
     throw err;
@@ -1217,7 +1220,7 @@ async function flash_all_changes() {
     result = await controller.flash(progressCallback);
   } catch (e) {
     edgeProgressModal?.hide();
-    bridge.emit('flashed', { success: false });
+    bridge.emit('flashed', { success: false, message: e?.message });
     throw e;
   }
   edgeProgressModal?.hide();
@@ -1436,26 +1439,46 @@ window.show_faq_modal = show_faq_modal;
 window.show_info_tab = show_info_tab;
 window.copyValueToClipboard = copyValueToClipboard;
 
-window.calibrate_stick_centers = () => calibrate_stick_centers(
-  controller,
-  (success, message) => {
-    bridge.emit('calibrated', { type: 'center', success, message });
-    if (success) {
-      resetStickDiagrams();
-      infoAlert(message, 2_000);
-      switchTo10xZoomMode();
-    }
-  }
-);
+// Reparatur-Modus zeigt Fehler direkt im Schritt an, sonst als Meldung
+window.showCalibrationError = (message) => {
+  if (message) errorAlert(message);
+};
 
-window.ds5_finetune = () => ds5_finetune(
-  controller,
-  { ll_data, rr_data, clear_circularity },
-  (success) => {
-    bridge.emit('calibrated', { type: 'finetune', success });
-    if (success) switchToRangeMode();
+function reportCalibration(type, success, message) {
+  if (!success && !document.body.classList.contains('bz-ws-open')) window.showCalibrationError(message);
+  bridge.emit('calibrated', { type, success, message });
+}
+
+function canCalibrate(type) {
+  if (controller?.isConnected()) return true;
+  reportCalibration(type, false, "Kein Controller verbunden. Bitte zuerst per USB-Kabel verbinden.");
+  return false;
+}
+
+function onCenterCalibrated(success, message) {
+  reportCalibration('center', success, message);
+  if (success) {
+    resetStickDiagrams();
+    infoAlert(message, 2_000);
+    switchTo10xZoomMode();
   }
-);
+}
+
+window.calibrate_stick_centers = () => {
+  if (canCalibrate('center')) calibrate_stick_centers(controller, onCenterCalibrated);
+};
+
+window.ds5_finetune = () => {
+  if (!canCalibrate('finetune')) return;
+  ds5_finetune(
+    controller,
+    { ll_data, rr_data, clear_circularity },
+    (success, message) => {
+      reportCalibration('finetune', success, message);
+      if (success) switchToRangeMode();
+    }
+  );
+};
 
 window.openCalibrationHistoryModal = async () => {
   let currentFinetuneData = null;
@@ -1501,31 +1524,9 @@ window.setCenterCalibrationMethod = (method, event) => {
 };
 
 window.executeSelectedCenterCalibration = () => {
-  if (app.centerCalibrationMethod === 'quick') {
-    auto_calibrate_stick_centers(
-      controller,
-      (success, message) => {
-        bridge.emit('calibrated', { type: 'center', success, message });
-        if (success) {
-          resetStickDiagrams();
-          infoAlert(message, 2_000);
-          switchTo10xZoomMode();
-        }
-      }
-    );
-  } else {
-    calibrate_stick_centers(
-      controller,
-      (success, message) => {
-        bridge.emit('calibrated', { type: 'center', success, message });
-        if (success) {
-          resetStickDiagrams();
-          infoAlert(message, 2_000);
-          switchTo10xZoomMode();
-        }
-      }
-    );
-  }
+  if (!canCalibrate('center')) return;
+  const calibrate = app.centerCalibrationMethod === 'quick' ? auto_calibrate_stick_centers : calibrate_stick_centers;
+  calibrate(controller, onCenterCalibrated);
 };
 
 window.setRangeCalibrationMethod = (method, event) => {
@@ -1545,13 +1546,14 @@ window.setRangeCalibrationMethod = (method, event) => {
 };
 
 window.executeSelectedRangeCalibration = () => {
+  if (!canCalibrate('range')) return;
   calibrate_range(
     controller,
     { ll_data, rr_data },
     (success, message) => {
-      bridge.emit('calibrated', { type: 'range', success, message });
+      reportCalibration('range', success, message);
       resetStickDiagrams();
-      if(message) {
+      if(success && message) {
         infoAlert(message, 2_000);
       }
       switchToRangeMode();

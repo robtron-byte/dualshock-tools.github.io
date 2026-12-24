@@ -8,7 +8,7 @@ import * as store from './store.js';
 import * as db from './db.js';
 import { bridge } from './bridge.js';
 import { esc, eur, parseMoney, moneyInput, today, reducedMotion, onSubmit } from './util.js';
-import { toast, sound, lightWave, qualityBar, comboField, wireCombos, problemsBox } from './ui.js';
+import { openSheet, toast, sound, lightWave, qualityBar, comboField, wireCombos, problemsBox } from './ui.js';
 import { openReport } from './report.js';
 import { CIRCULARITY_DATA_SIZE, calculateCircularityError } from '../stick-renderer.js';
 
@@ -54,7 +54,7 @@ export function openWorkshop(controllerId = null) {
         <div class="bz-kicker">Reparatur-Modus</div>
         <div class="bz-ws-ctrl" id="bz-ws-ctrl">Kein Controller ausgewählt</div>
       </div>
-      <button type="button" class="bz-ws-exit" data-ws-close title="Reparatur-Modus beenden – alles ist schon gespeichert"><i class="fas fa-house"></i><span>Zur Startseite</span></button>
+      <button type="button" class="bz-ws-exit" data-ws-close title="Reparatur-Modus beenden"><i class="fas fa-house"></i><span>Zur Startseite</span></button>
     </header>
     <nav class="bz-ws-steps" aria-label="Schritte"></nav>
     <div class="bz-ws-progress"><div class="bz-ws-progress-fill"></div></div>
@@ -68,10 +68,10 @@ export function openWorkshop(controllerId = null) {
 
   state = { node, step: 0, cid: controllerId, offs: [], measure: null, quick: null };
 
-  node.querySelector('[data-ws-close]').addEventListener('click', () => { closeWorkshop(); document.querySelector('[data-nav="start"]')?.click(); });
+  node.querySelector('[data-ws-close]').addEventListener('click', () => guardUnsaved(() => { closeWorkshop(); document.querySelector('[data-nav="start"]')?.click(); }));
   node.querySelector('[data-ws-prev]').addEventListener('click', () => go(state.step - 1));
   node.querySelector('[data-ws-next]').addEventListener('click', () => go(state.step + 1));
-  node.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.modal.show, .bz-sheet-backdrop')) closeWorkshop(); });
+  node.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.modal.show, .bz-sheet-backdrop')) guardUnsaved(closeWorkshop); });
 
   state.offs.push(bridge.on('connected', () => {
     sound('tick');
@@ -108,10 +108,37 @@ export function closeWorkshop() {
   state = null;
 }
 
-function go(i) {
+const SAVE_STEP = STEPS.findIndex(s => s.k === 'save');
+
+// Kalibriert, aber noch nicht dauerhaft gespeichert: nach dem Ausschalten wäre alles weg.
+// Eine unvollständige Reichweite zählt nicht, die soll niemand fest speichern.
+function hasUnsavedCalibration() {
+  return !!bridge.connection && !bridge.demo && !state?.rangeIncomplete && !!bridge.getController()?.has_changes_to_write;
+}
+
+function guardUnsaved(proceed) {
+  if (!hasUnsavedCalibration()) { proceed(); return; }
+  const s = openSheet({
+    title: 'Noch nicht dauerhaft gespeichert',
+    body: '<p class="bz-lead">Die Kalibrierung ist noch nicht fest im Controller. Sobald er ausgeht, ist die Reparatur wieder weg.</p>',
+    actions: `
+      <button type="button" class="bz-btn bz-btn-ghost" data-unsaved-go>Ohne Speichern weiter</button>
+      <button type="button" class="bz-btn bz-btn-primary" data-unsaved-save><i class="fas fa-floppy-disk"></i> Zum Speichern</button>`,
+  });
+  s.node.querySelector('[data-unsaved-go]').addEventListener('click', () => { s.close(); proceed(); });
+  s.node.querySelector('[data-unsaved-save]').addEventListener('click', () => { s.close(); go(SAVE_STEP); });
+}
+
+function go(i, force = false) {
   if (!state) return;
   i = Math.max(0, Math.min(STEPS.length - 1, i));
+  if (i > SAVE_STEP && state.step <= SAVE_STEP && !force && hasUnsavedCalibration()) {
+    guardUnsaved(() => go(i, true));
+    return;
+  }
   stopMeasure();
+  state.calibOff?.();
+  state.calibOff = null;
   state.step = i;
   render();
 }
@@ -232,10 +259,13 @@ const RENDER = {
       stage.innerHTML = panel({
         icon: 'fa-plug-circle-check',
         title: 'Verbunden',
-        text: `${esc(k.deviceName || k.modelLabel)} ist bereit.`,
-        body: '<button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-next>Weiter zum Check <i class="fas fa-chevron-right"></i></button>',
+        text: bridge.demo
+          ? 'Das ist nur der <strong>Demo-Controller</strong>. Alles wird nur vorgespielt, es wird kein echter Controller repariert.'
+          : `${esc(k.deviceName || k.modelLabel)} ist bereit.`,
+        body: (bridge.demo ? '<button type="button" class="bz-btn bz-btn-ghost" data-demo-end><i class="fas fa-plug"></i> Demo beenden und echten Controller verbinden</button>' : '') + '<button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-next>Weiter zum Check <i class="fas fa-chevron-right"></i></button>',
       });
       stage.querySelector('[data-next]').addEventListener('click', () => go(1));
+      stage.querySelector('[data-demo-end]')?.addEventListener('click', () => { bridge.stopDemo(); state.cid = null; go(0); });
       return;
     }
     stage.innerHTML = connectPanel();
@@ -397,7 +427,7 @@ const RENDER = {
       type: 'center',
       art: stickArt('rest'),
       title: 'Mitte kalibrieren',
-      text: 'Lege den Controller flach hin und fass die Sticks nicht an. Das Tool führt dich durch die Schritte.',
+      text: 'Das Tool zeigt dir nacheinander 4 Ecken: beide Sticks in die Ecke schieben, <b>loslassen</b> und erst dann auf „Weiter“ drücken. Beim Drücken auf „Weiter“ die Sticks nicht berühren.',
       button: 'Mitte kalibrieren',
       run: () => {
         const quick = $('#quick-center-calib-group').css('display') !== 'none';
@@ -450,11 +480,14 @@ const RENDER = {
       text: 'Erst jetzt wird die Kalibrierung fest im Controller gespeichert. Ohne diesen Schritt ist sie nach einem Neustart weg.',
       body: `
         ${c.checks?.saved ? '<div class="bz-ok-line"><i class="fas fa-circle-check"></i> Bereits gespeichert</div>' : ''}
+        ${state.rangeIncomplete ? '<div class="bz-warn"><i class="fas fa-triangle-exclamation"></i> <span>Die Reichweite ist noch nicht richtig kalibriert. Bitte erst den Schritt „Reichweite“ wiederholen und dann speichern.</span></div>' : ''}
+        <div data-fail role="alert"></div>
         <button type="button" class="bz-btn bz-btn-success bz-btn-lg" data-run><i class="fas fa-floppy-disk"></i> Jetzt dauerhaft speichern</button>`,
     });
     const btn = stage.querySelector('[data-run]');
     btn.addEventListener('click', async () => {
       btn.disabled = true;
+      showFail(stage, null);
       btn.innerHTML = '<span class="bz-spin"></span> Speichere …';
       const off = bridge.on('flashed', async d => {
         off();
@@ -462,16 +495,15 @@ const RENDER = {
         if (d.success) {
           await patchCtrl({ checks: { saved: true } });
           sound('ok');
-          bridge.vibrate(90, 90, 180);
           go(8);
         } else {
           btn.disabled = false;
           btn.innerHTML = '<i class="fas fa-rotate-right"></i> Nochmal versuchen';
-          toast('Speichern hat nicht geklappt. Kabel prüfen und nochmal versuchen.', 'warn');
+          showFail(stage, d.message || 'Die Kalibrierung wurde nicht gespeichert.');
         }
       });
       if (bridge.demo) { bridge.demoSimulate('flash'); return; }
-      try { await window.flash_all_changes?.(); } catch (e) { bridge.emit('flashed', { success: false }); }
+      try { await window.flash_all_changes?.(); } catch (e) { bridge.emit('flashed', { success: false, message: e?.message }); }
     });
   },
 
@@ -578,38 +610,54 @@ function calibStep(stage, { type, art, title, text, button, run, nextStep, skipp
     stage.innerHTML = panel({ icon: 'fa-ban', title, text: 'Nachbauten lassen sich mit dem Tool nicht kalibrieren.' });
     return;
   }
+  if (bridge.connection?.outdatedFirmware) {
+    stage.innerHTML = panel({ icon: 'fa-download', title: 'Erst den Controller aktualisieren', text: 'Die Software auf diesem Controller ist zu alt zum Kalibrieren. Aktualisiere ihn an der PS5 oder am PC mit der App „PlayStation Accessories“ und verbinde ihn danach neu.' });
+    return;
+  }
   stage.innerHTML = panel({
     art,
     title,
     text,
     body: `
       ${isDone ? '<div class="bz-ok-line"><i class="fas fa-circle-check"></i> Bereits erledigt – du kannst es wiederholen.</div>' : ''}
+      ${bridge.demo ? '<div class="bz-warn"><i class="fas fa-flask"></i> Demo: Hier wird nur vorgespielt, kein echter Controller kalibriert.</div>' : ''}
+      <div data-fail role="alert"></div>
       <button type="button" class="bz-btn bz-btn-primary bz-btn-lg" data-run>${button}</button>
       ${skippable || isDone ? `<button type="button" class="bz-link" data-skip>${isDone ? 'Weiter' : 'Überspringen'}</button>` : ''}`,
   });
   stage.querySelector('[data-skip]')?.addEventListener('click', () => go(nextStep));
   stage.querySelector('[data-run]').addEventListener('click', () => {
     state.calibOff?.();
+    showFail(stage, null);
     const off = bridge.on('calibrated', async d => {
       if (d.type !== type) return;
       off();
       state.calibOff = null;
       if (!state) return;
+      if (type === 'range') state.rangeIncomplete = !d.success;
       if (d.success) {
-        const checks = { [type]: true };
+        const checks = { [type]: true, saved: false }; // neue Werte müssen neu gespeichert werden
         if (type === 'range' || (type === 'center' && c.checks?.range)) checks.calibrated = true;
         await patchCtrl({ checks });
         sound('ok');
-        bridge.vibrate(70, 70, 120);
         toast(type === 'center' ? 'Mitte kalibriert.' : type === 'range' ? 'Reichweite kalibriert.' : 'Feinschliff übernommen.');
         go(nextStep);
       } else if (d.message) {
-        toast('Das hat nicht geklappt. Einfach nochmal versuchen.', 'warn');
+        showFail(stage, d.message);
       }
     });
     state.calibOff = off;
     if (bridge.demo) bridge.demoSimulate(type); else run();
   });
+}
+
+// Grund für einen Fehler sichtbar im Schritt anzeigen (bleibt stehen, anders als eine kurze Meldung)
+function showFail(stage, message) {
+  const box = stage.querySelector('[data-fail]');
+  if (!box) return;
+  box.innerHTML = message
+    ? `<div class="bz-warn"><i class="fas fa-triangle-exclamation"></i> <span><strong>Das hat nicht geklappt.</strong> ${esc(message)}<br>Tipp: Kabel prüfen, Controller neu verbinden und nochmal versuchen.</span></div>`
+    : '';
 }
 
 function stickArt(kind) {
@@ -840,6 +888,7 @@ function runMeasurement(box, onDone) {
       bar.style.width = `${t * 100}%`;
       if (t >= 1) {
         m.phase = 'circle';
+        m.circleT0 = now;
         if (bridge.demo) bridge.demo.phase = 'circle';
         sound('tick');
         box.querySelector('.bz-measure-phase').textContent = 'Schritt 2 von 2';
@@ -850,7 +899,8 @@ function runMeasurement(box, onDone) {
     } else {
       const cov = Math.min(...sticks.map(coverage));
       bar.style.width = `${cov * 100}%`;
-      finishBtn.hidden = cov < 0.75;
+      // Nach 15 Sekunden immer anbieten: ein defekter Stick erreicht den Rand evtl. nie
+      finishBtn.hidden = cov < 0.75 && now - m.circleT0 < 15000;
       if (cov >= 0.97) {
         if (!m.full) { m.full = performance.now(); }
         else if (performance.now() - m.full > 700) { finish(); return; }

@@ -154,7 +154,7 @@ export class Finetune {
     if(!nv.locked) {
       const res = await this.controller.nvsLock();
       if(!res.ok) {
-        return;
+        throw new Error("ERROR: Cannot lock NVS", { cause: res.error });
       }
 
       const nv2 = await this.controller.queryNvStatus();
@@ -168,8 +168,7 @@ export class Finetune {
 
     const data = await this._readFinetuneData();
 
-    const modal = new bootstrap.Modal(document.getElementById('finetuneModal'), {})
-    modal.show();
+    bootstrap.Modal.getOrCreateInstance('#finetuneModal').show();
 
     this._initializeFinetuneInputs(data);
 
@@ -1463,9 +1462,19 @@ function destroyCurrentInstance() {
 
 // Function to create and initialize finetune instance
 export async function ds5_finetune(controller, dependencies, doneCallback = null) {
+  if (currentFinetuneInstance) return; // already open (e.g. double click)
+
   // Create new instance
-  currentFinetuneInstance = new Finetune();
-  await currentFinetuneInstance.init(controller, dependencies, doneCallback);
+  const instance = new Finetune();
+  currentFinetuneInstance = instance;
+  try {
+    await instance.init(controller, dependencies, doneCallback);
+  } catch (error) {
+    // Without this the instance would keep swallowing all stick input
+    console.error("Opening finetune failed:", error, error?.cause ?? "");
+    if (currentFinetuneInstance === instance) destroyCurrentInstance();
+    doneCallback?.(false, error?.message);
+  }
 }
 
 export function finetune_handle_controller_input(changes) {
@@ -1502,7 +1511,8 @@ async function finetune_quick_calibrate_center() {
 
   const { controller } = currentFinetuneInstance;
   await auto_calibrate_stick_centers(controller, (success, message) => {
-    currentFinetuneInstance.setQuickCalibrating(false);
+    currentFinetuneInstance?.setQuickCalibrating(false);
+    if (!success && message) window.showCalibrationError?.(message);
   });
 }
 
@@ -1512,7 +1522,8 @@ async function finetune_quick_calibrate_range() {
 
   const { controller, ll_data, rr_data } = currentFinetuneInstance;
   await calibrate_range(controller, { ll_data, rr_data }, (success, message) => {
-    currentFinetuneInstance.setQuickCalibrating(false);
+    currentFinetuneInstance?.setQuickCalibrating(false);
+    if (!success && message) window.showCalibrationError?.(message);
   });
 }
 

@@ -7,6 +7,13 @@ import { Storage } from '../storage.js';
 
 const SECONDS_UNTIL_UNLOCK = 15;
 
+// Check that the sticks were really rotated: divide the circle into sectors and
+// count those the stick passed through away from the center. The radius is low
+// on purpose, a new stick module may not reach the edge before calibration.
+const ROTATION_SECTORS = 24;
+const ROTATION_MIN_RADIUS = 0.3;
+const ROTATION_MIN_COVERAGE = 0.75;
+
 /**
  * Calibrate Stick Range Modal Class
  * Handles stick range calibration
@@ -37,7 +44,12 @@ export class CalibRangeModal {
 
     this.expertMode = expertMode;
 
-    this.allDonePromiseResolve = undefined;
+    this.donePromise = new Promise(resolve => { this.allDonePromiseResolve = resolve; });
+    this.beginPromise = null; // pending "begin" command
+    this.begun = false;       // controller confirmed the start
+    this.beginError = null;
+    this.closing = false;
+    this.visitedSectors = { left: new Set(), right: new Set() };
     this.doneCallback = doneCallback;
 
     this.hasSingleStick = (this.controller.currentController.getNumberOfSticks() == 1);
@@ -72,9 +84,6 @@ export class CalibRangeModal {
   }
 
   async open() {
-    if(!this.controller.isConnected())
-      return;
-
     $('#range-calibration-alert').hide();
     $('#keep-rotating-alert').removeClass('blink-text');
     $('#range-done-btn')
@@ -98,25 +107,77 @@ export class CalibRangeModal {
       this.startCountdown();
     }
 
+    this.beginPromise = this._begin();
+    await this.beginPromise;
+    if (this.beginError) bootstrap.Modal.getOrCreateInstance('#rangeModal').hide(); // continues in onClose
+  }
+
+  async _begin() {
     await sleep(1000);
-    await this.controller.calibrateRangeBegin();
+    if (this.closing) return;
+    try {
+      await this.controller.calibrateRangeBegin();
+      this.begun = true;
+    } catch (error) {
+      console.error("Range calibration begin failed:", error, error?.cause ?? "");
+      this.beginError = error;
+    }
+  }
+
+  /**
+   * End the calibration, but only if the controller really started it
+   */
+  async _end() {
+    await this.beginPromise; // never overtake a pending "begin"
+    if (this.beginError) {
+      return { success: false, message: this.beginError.message };
+    }
+    if (!this.begun) {
+      return { success: false, message: "Das Fenster wurde zu früh geschlossen. Bitte die Reichweite noch einmal kalibrieren." };
+    }
+
+    const result = await this.controller.calibrateRangeOnClose();
+    if (!result?.success) {
+      return { success: false, message: result?.message || "Die Verbindung zum Controller ist abgebrochen. Bitte neu verbinden und noch einmal kalibrieren." };
+    }
+    if (!this._wasRotated()) {
+      return { success: false, message: "Die Sticks wurden nicht ganz herum gedreht, die Kalibrierung ist unvollständig. Bitte die Reichweite noch einmal kalibrieren und beide Sticks am Rand entlang drehen." };
+    }
+    return result;
+  }
+
+  _wasRotated() {
+    const sticks = this.hasSingleStick ? ['left'] : ['left', 'right'];
+    return sticks.every(s => this.visitedSectors[s].size >= ROTATION_SECTORS * ROTATION_MIN_COVERAGE);
+  }
+
+  _trackRotation(side, {x, y}) {
+    if (!this.begun || Math.hypot(x, y) < ROTATION_MIN_RADIUS) return;
+    const turn = Math.atan2(y, x) / (2 * Math.PI) + 0.5;
+    this.visitedSectors[side].add(Math.floor(turn * ROTATION_SECTORS) % ROTATION_SECTORS);
   }
 
   async onClose() {
+    if (this.closing) return;
+    this.closing = true;
     this.stopStickRendering();
     this.stopProgressMonitoring();
     this.stopCountdown();
 
-    const result = await this.controller.calibrateRangeOnClose();
+    let result;
+    try {
+      result = await this._end();
+    } catch (error) {
+      console.error("Range calibration end failed:", error);
+      result = { success: false, message: error?.message || l("Range calibration failed") };
+    }
 
     // Call the done callback if provided
     if (result && this.doneCallback && typeof this.doneCallback === 'function') {
       this.doneCallback(result.success, result.message);
     }
-    if (this.allDonePromiseResolve) {
-      this.allDonePromiseResolve();
-    }
-    destroyCurrentInstance();
+    this.allDonePromiseResolve();
+    if (currentCalibRangeInstance === this) destroyCurrentInstance();
   }
 
   /**
@@ -325,9 +386,11 @@ export class CalibRangeModal {
   handleControllerInput({sticks}) {
     if (sticks?.left) {
       this.currentStickPositions.left = { ...sticks.left };
+      this._trackRotation('left', sticks.left);
     }
     if (sticks?.right) {
       this.currentStickPositions.right = { ...sticks.right };
+      this._trackRotation('right', sticks.right);
     }
   }
 
@@ -398,13 +461,13 @@ function destroyCurrentInstance() {
 }
 
 export async function calibrate_range(controller, dependencies, doneCallback = null, expertMode = false) {
-  destroyCurrentInstance(); // Clean up any existing instance
-  currentCalibRangeInstance = new CalibRangeModal(controller, dependencies, doneCallback, expertMode);
+  // Already running (e.g. double click): do not start a second calibration
+  if (currentCalibRangeInstance) return currentCalibRangeInstance.donePromise;
 
-  await currentCalibRangeInstance.open();
-  return new Promise((resolve) => {
-    currentCalibRangeInstance.allDonePromiseResolve = resolve;
-  });
+  const instance = new CalibRangeModal(controller, dependencies, doneCallback, expertMode);
+  currentCalibRangeInstance = instance;
+  await instance.open();
+  return instance.donePromise;
 }
 
 async function calibrate_range_on_close() {

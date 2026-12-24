@@ -25,6 +25,8 @@ export class CalibCenterModal {
   constructor(controllerInstance, doneCallback = null) {
     this.controller = controllerInstance;
     this.doneCallback = doneCallback;
+    this.stored = false;   // calibration confirmed by the controller
+    this.finished = false; // result already reported
 
     this._initEventListeners();
 
@@ -39,7 +41,9 @@ export class CalibCenterModal {
   _initEventListeners() {
     $('#calibCenterModal').on('hidden.bs.modal', () => {
       console.log("Closing calibration modal");
-      destroyCurrentInstance();
+      // Closed with the X on the last page: the calibration is stored nevertheless
+      if (this.stored) this._report(true, l("Stick calibration completed"));
+      if (currentCalibCenterInstance === this) destroyCurrentInstance();
     });
   }
 
@@ -64,16 +68,22 @@ export class CalibCenterModal {
   async open() {
     this.calibrationGenerator = this.calibrationSteps();
     await this.next();
-    new bootstrap.Modal(document.getElementById('calibCenterModal'), {}).show();
+    bootstrap.Modal.getOrCreateInstance('#calibCenterModal').show();
   }
 
   /**
    * Proceed to the next calibration step (legacy method)
    */
   async next() {
-    const result = await this.calibrationGenerator.next();
-    if (result.done) {
+    if (!this.calibrationGenerator) return;
+    try {
+      const result = await this.calibrationGenerator.next();
+      if (result.done) {
+        this.calibrationGenerator = null;
+      }
+    } catch (error) {
       this.calibrationGenerator = null;
+      this._fail(error);
     }
   }
 
@@ -112,6 +122,7 @@ export class CalibCenterModal {
     $("#calibNextText").text(l("Storing calibration..."));
     await sleep(500);
     await this._multiCalibSticksEnd();
+    this.stored = true;
     await this._hideSpinner();
 
     this._updateUI(6, "Stick center calibration", "Done", true);
@@ -124,23 +135,24 @@ export class CalibCenterModal {
    * "Old" fully automatic stick center calibration
    */
   async multiCalibrateSticks() {
-    if(!this.controller.isConnected())
-      return;
-
     this.setProgress(0);
-    new bootstrap.Modal(document.getElementById('autoCalibCenterModal'), {}).show();
+    bootstrap.Modal.getOrCreateInstance('#autoCalibCenterModal').show();
 
     await sleep(1000);
 
     // Use the controller manager's calibrateSticks method with UI progress updates
     this.setProgress(10);
 
-    const result = await this.controller.calibrateSticks((progress) => {
-      this.setProgress(progress);
-    });
+    try {
+      const result = await this.controller.calibrateSticks((progress) => {
+        this.setProgress(progress);
+      });
 
-    await sleep(500);
-    this._close(true, result?.message);
+      await sleep(500);
+      this._close(true, result?.message);
+    } catch (error) {
+      this._fail(error);
+    }
   }
 
   /**
@@ -162,12 +174,28 @@ export class CalibCenterModal {
    * Close the calibration modal
    */
   _close(success = false, message = null) {
-    // Call the done callback if provided
-    if (this.doneCallback && typeof this.doneCallback === 'function') {
+    this._report(success, message);
+    $(".modal.show").modal("hide");
+    if (currentCalibCenterInstance === this) destroyCurrentInstance();
+  }
+
+  /**
+   * Report the result, exactly once
+   */
+  _report(success, message) {
+    if (this.finished) return;
+    this.finished = true;
+    if (typeof this.doneCallback === 'function') {
       this.doneCallback(success, message);
     }
+  }
 
-    $(".modal.show").modal("hide");
+  /**
+   * A calibration step failed: close the modal and report the reason
+   */
+  _fail(error) {
+    console.error("Stick center calibration failed:", error, error?.cause ?? "");
+    this._close(false, error?.message || tr("Stick calibration failed"));
   }
 
   /**
@@ -232,8 +260,17 @@ function destroyCurrentInstance() {
   }
 }
 
+/**
+ * True while a center calibration window is open (e.g. after a double click)
+ */
+function isCalibrationOpen() {
+  return !!currentCalibCenterInstance && !!document.querySelector('#calibCenterModal.show, #autoCalibCenterModal.show');
+}
+
 // Legacy function exports for backward compatibility
 export async function calibrate_stick_centers(controller, doneCallback = null) {
+  if (isCalibrationOpen()) return;
+  destroyCurrentInstance();
   currentCalibCenterInstance = new CalibCenterModal(controller, doneCallback);
   await currentCalibCenterInstance.open();
 }
@@ -246,22 +283,18 @@ async function calib_next() {
 
 // Function to close current manual calibration and start auto calibration instead
 async function quick_calibrate_instead() {
-  if (currentCalibCenterInstance) {
+  // calibrationGenerator is only set for the manual calibration: ignore a second click
+  if (currentCalibCenterInstance?.calibrationGenerator) {
     // Get the callback from the current instance before closing
     const doneCallback = currentCalibCenterInstance.doneCallback;
 
     // Close the current manual calibration modal (without calling callback)
-    currentCalibCenterInstance.doneCallback = null; // Temporarily remove callback to avoid double-calling
+    const { controller } = currentCalibCenterInstance;
+    currentCalibCenterInstance.doneCallback = null; // Remove callback to avoid double-calling
     currentCalibCenterInstance._close();
 
-    // Get the controller from the current instance
-    const { controller } = currentCalibCenterInstance;
-
-    // Destroy the current instance
-    destroyCurrentInstance();
-
     // Start auto calibration with the original callback
-    await auto_calibrate_stick_centers(controller, {}, doneCallback);
+    await auto_calibrate_stick_centers(controller, doneCallback);
   }
 }
 
