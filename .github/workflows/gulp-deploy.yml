@@ -48,6 +48,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Schlägt ein Test fehl, wird nichts gebaut und nichts veröffentlicht.
+      - name: Run tests
+        run: npm test
+
       - name: Build project
         run: npm run build:prod
 
