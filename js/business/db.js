@@ -19,6 +19,11 @@ export async function initStorage() {
     ADAPTER = CloudAdapter;
     return ADAPTER.name;
   }
+  // Vorschau startet ohne Passwort: nichts speichern, sonst fehlt nach dem Neuladen der Schlüssel.
+  if (window.BZ_PREVIEW) {
+    ADAPTER = MemoryAdapter;
+    return ADAPTER.name;
+  }
   try {
     if (!window.indexedDB) throw new Error('kein IndexedDB');
     await Promise.race([

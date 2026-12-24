@@ -19,7 +19,7 @@ function showApp() {
   lock.classList.add('bz-lock-leave');
   setTimeout(() => { lock.hidden = true; }, 450);
   $('#bz-app').hidden = false;
-  startIdleTimer();
+  if (!window.BZ_PREVIEW) startIdleTimer();
 }
 
 function render(mode, message = '') {
@@ -257,6 +257,7 @@ function forgotSheet() {
 }
 
 export function lockNow() {
+  if (window.BZ_PREVIEW) return;
   db.lockSession();
   location.reload();
 }
@@ -278,6 +279,14 @@ export async function requireUnlock() {
   }
   await db.initStorage();
   if (db.isMemoryOnly()) document.documentElement.classList.add('bz-memory');
+  // Vorschau (Artefakt): ohne Anmeldung und PIN direkt hinein. Daten liegen dort
+  // nur im Arbeitsspeicher und sind beim Neuladen wieder weg.
+  if (window.BZ_PREVIEW) {
+    document.documentElement.classList.add('bz-preview');
+    if (!(await db.isSetUp())) await db.setupPassword(crypto.getRandomValues(new Uint32Array(4)).join('-'));
+    unlocked();
+    return unlockPromise;
+  }
   if (db.isCloud() && !cloud.hasSession()) await cloudLogin();
   try {
     if (await db.unlockFromSession()) {
