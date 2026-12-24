@@ -60,8 +60,9 @@ export async function localHasData() {
 export async function migrateLocalToCloud() {
   const kdf = await LocalAdapter.getMeta('kdf');
   const verifier = await LocalAdapter.getMeta('verifier');
+  const oldKeys = await LocalAdapter.getMeta('oldKeys');
   const recs = await LocalAdapter.allRecords();
-  await CloudAdapter.putAll(recs, { kdf, verifier });
+  await CloudAdapter.putAll(recs, { kdf, verifier, ...(oldKeys ? { oldKeys } : {}) });
 }
 
 const errorListeners = new Set();
@@ -177,18 +178,36 @@ export async function changePassword(oldPassword, newPassword) {
   const kdf = await ADAPTER.getMeta('kdf');
   const oldKey = await deriveKey(oldPassword, kdf.salt, kdf.iterations);
   if (!(await checkKey(oldKey))) return false;
+  key = oldKey;
   const salt = toB64(randomBytes(16));
   const k = await deriveKey(newPassword, salt);
+  // Immer den aktuellen Stand aus der Datenbank nehmen: Ein anderes Gerät kann seit
+  // dem letzten Laden etwas angelegt, geändert oder gelöscht haben.
+  const before = snapshot();
+  const stored = await ADAPTER.allRecords();
+  const previousKeys = await loadOldKeys(oldKey);
+  const { values, unreadable } = await decryptRecords(stored, oldKey, previousKeys);
+  for (const r of unreadable) {
+    // Nur hier noch lesbar? Dann diesen Stand sichern. Sonst bleibt der Datensatz unangetastet.
+    const cached = before.get(r.tbl)?.get(r.id);
+    if (cached) values.get(r.tbl).set(r.id, cached);
+  }
   const recs = [];
-  for (const [tbl, m] of cache) {
+  for (const [tbl, m] of values) {
     for (const [id, value] of m) recs.push({ id, tbl, ...(await encryptJson(k, value)) });
   }
   const verifier = await encryptJson(k, VERIFY_TEXT);
-  // Alles in einem Schritt schreiben, damit nie ein halb umgeschlüsselter Stand entsteht.
-  await ADAPTER.putAll(recs, { kdf: { salt, iterations: KDF_ITERATIONS }, verifier });
+  // Bisherige Schlüssel mit dem neuen verschlüsselt aufheben: Ein noch entsperrtes Gerät
+  // kann weiter mit dem alten Schlüssel speichern, das muss lesbar bleiben.
+  const oldKeys = await encryptJson(k, [await exportKey(oldKey), ...(await Promise.all(previousKeys.map(exportKey)))]);
+  // Alles in einem Schritt schreiben. Bei sehr vielen Datensätzen die Schlüssel zuerst,
+  // damit nach einem Abbruch alte und neue Datensätze lesbar sind.
+  await ADAPTER.putAll(recs, { kdf: { salt, iterations: KDF_ITERATIONS }, verifier, oldKeys }, { metaFirst: true });
   currentVerifier = JSON.stringify(verifier);
   key = k;
   ss.set(SESSION_KEY, await exportKey(k));
+  applyToCache(before, values);
+  TABLES.forEach(emit);
   return true;
 }
 
@@ -199,17 +218,63 @@ export async function wipeEverything() {
 
 // ---------- Datensätze ----------
 
-async function loadAll() {
-  cache.forEach(m => m.clear());
-  const recs = await ADAPTER.allRecords();
+// Schlüssel aus der Zeit vor früheren Passwortwechseln (fehlt bei älteren Daten).
+async function loadOldKeys(k) {
+  const box = await ADAPTER.getMeta('oldKeys');
+  if (!box) return [];
+  try {
+    return await Promise.all((await decryptJson(k, box)).map(importKey));
+  } catch {
+    return [];
+  }
+}
+
+async function decryptRecords(recs, k, oldKeys = null) {
+  const values = new Map(TABLES.map(t => [t, new Map()]));
+  const unreadable = [];
   for (const r of recs) {
-    if (!cache.has(r.tbl)) continue;
+    if (!values.has(r.tbl)) continue;
+    let value;
+    let error = null;
     try {
-      cache.get(r.tbl).set(r.id, await decryptJson(key, r));
+      value = await decryptJson(k, r);
     } catch (e) {
-      console.warn('Datensatz konnte nicht entschlüsselt werden:', r.id, e);
+      error = e;
+      oldKeys ??= await loadOldKeys(k);
+      for (const old of oldKeys) {
+        try { value = await decryptJson(old, r); error = null; break; } catch { /* nächster Schlüssel */ }
+      }
+    }
+    if (error) {
+      console.warn('Datensatz konnte nicht entschlüsselt werden:', r.id, error);
+      unreadable.push(r);
+    } else {
+      values.get(r.tbl).set(r.id, value);
     }
   }
+  return { values, unreadable };
+}
+
+const snapshot = () => new Map([...cache].map(([t, m]) => [t, new Map(m)]));
+
+// Übernimmt den geladenen Stand. Was sich hier seit `before` geändert hat, ist neuer und bleibt.
+function applyToCache(before, values) {
+  for (const [tbl, m] of cache) {
+    const old = before.get(tbl);
+    const fresh = values.get(tbl);
+    for (const id of new Set([...old.keys(), ...fresh.keys()])) {
+      if (m.get(id) !== old.get(id)) continue;
+      if (fresh.has(id)) m.set(id, fresh.get(id)); else m.delete(id);
+    }
+  }
+}
+
+async function loadAll() {
+  const k = key;
+  const before = snapshot();
+  const { values } = await decryptRecords(await ADAPTER.allRecords(), k);
+  if (key !== k) return; // inzwischen gesperrt oder Passwort gewechselt
+  applyToCache(before, values);
 }
 
 export function list(table) {
@@ -275,6 +340,7 @@ export async function exportAll() {
     createdAt: new Date().toISOString(),
     kdf: await ADAPTER.getMeta('kdf'),
     verifier: await ADAPTER.getMeta('verifier'),
+    oldKeys: await ADAPTER.getMeta('oldKeys'),
     records: await ADAPTER.allRecords(),
   };
 }
@@ -289,7 +355,7 @@ export async function importAll(backup, password) {
   } catch {
     throw new Error('Das Passwort passt nicht zu dieser Sicherung.');
   }
-  await ADAPTER.replaceAll(backup.records || [], { kdf: backup.kdf, verifier: backup.verifier });
+  await ADAPTER.replaceAll(backup.records || [], { kdf: backup.kdf, verifier: backup.verifier, oldKeys: backup.oldKeys ?? null });
   currentVerifier = JSON.stringify(backup.verifier);
   await useKey(k);
   TABLES.forEach(emit);
