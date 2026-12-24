@@ -58,5 +58,8 @@
         "webHID"
     ],
     "author": "",
-    "license": "MIT"
+    "license": "MIT",
+    "dependencies": {
+        "three": "0.188.0"
+    }
 }
