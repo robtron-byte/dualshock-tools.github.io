@@ -1075,3 +1075,6 @@ html.bz-kb-open {
   font-variant-numeric: tabular-nums; letter-spacing: .01em;
 }
 .bz-tile-img { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; margin-bottom: 8px; flex: none; box-shadow: 0 4px 12px rgba(0,0,0,.22); }
+
+/* Vorschau (Artefakt): keine Sperre */
+html.bz-preview [data-bz-lock] { display: none !important; }
