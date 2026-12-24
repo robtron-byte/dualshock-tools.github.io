@@ -138,3 +138,42 @@ test('Sicherung lässt sich mit dem richtigen Passwort wiederherstellen', async 
   await reopen(db);
   assert.deepEqual(db.list('customers'), [saved]);
 });
+
+// Eigene Kopie von db.js mit eigenem Speicher: verhält sich wie ein zweites Gerät.
+async function secondDevice() {
+  const other = await import('../js/business/db.js?geraet=2');
+  await other.initStorage();
+  assert.equal(await other.unlockWithPassword(PASSWORD), true);
+  return other;
+}
+const names = () => db.list('customers').map(c => c.name).sort();
+
+test('Passwortwechsel übernimmt, was ein anderes Gerät vorher gespeichert hat', async () => {
+  const changed = await db.save('customers', { name: 'Alt' });
+  const removed = await db.save('customers', { name: 'Gelöscht' });
+  const other = await secondDevice();
+  await other.save('customers', { name: 'Vom Handy' });
+  await other.save('customers', { ...changed, name: 'Geändert' });
+  await other.remove('customers', removed.id);
+
+  assert.equal(await db.changePassword(PASSWORD, NEW_PASSWORD), true);
+  assert.deepEqual(names(), ['Geändert', 'Vom Handy']);
+  await reopen(db, NEW_PASSWORD);
+  assert.deepEqual(names(), ['Geändert', 'Vom Handy']);
+});
+
+test('Speichert ein anderes Gerät nach dem Passwortwechsel noch mit altem Schlüssel, bleibt es lesbar', async () => {
+  const other = await secondDevice();
+  await db.changePassword(PASSWORD, NEW_PASSWORD);
+  await other.save('customers', { name: 'Vom Handy' });
+  await reopen(db, NEW_PASSWORD);
+  assert.deepEqual(names(), ['Vom Handy']);
+
+  // Auch nach einem weiteren Wechsel und aus einer Sicherung
+  await db.changePassword(NEW_PASSWORD, 'drittes-passwort-3');
+  await other.save('customers', { name: 'Noch später' });
+  const backup = JSON.parse(JSON.stringify(await db.exportAll()));
+  await db.wipeEverything();
+  await db.importAll(backup, 'drittes-passwort-3');
+  assert.deepEqual(names(), ['Noch später', 'Vom Handy']);
+});
