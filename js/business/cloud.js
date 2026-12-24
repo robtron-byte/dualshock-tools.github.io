@@ -184,16 +184,19 @@ export const CloudAdapter = {
 
   // Datensätze und Passwort-Parameter in EINER Anfrage (ein Datenbank-Vorgang):
   // Entweder alles ist neu verschlüsselt oder nichts.
-  async putAll(recs, meta) {
+  async putAll(recs, meta, { metaFirst = false } = {}) {
     const rows = [...recs.map(rowOf), ...Object.entries(meta).map(([k, v]) => metaRow(k, v))];
     if (rows.length <= 500) {
       await api(`/rest/v1/${TABLE}?on_conflict=user_id,id`, {
         method: 'POST', body: rows, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       });
     } else {
-      // Sehr große Datenmengen: erst Datensätze, Passwort-Parameter zuletzt.
+      // Sehr große Datenmengen: erst Datensätze, Passwort-Parameter zuletzt
+      // (beim Passwortwechsel umgekehrt, siehe changePassword).
+      const metaRows = Object.entries(meta).map(([k, v]) => metaRow(k, v));
+      if (metaFirst) await upsert(metaRows);
       await upsert(recs.map(rowOf));
-      await upsert(Object.entries(meta).map(([k, v]) => metaRow(k, v)));
+      if (!metaFirst) await upsert(metaRows);
     }
   },
 
