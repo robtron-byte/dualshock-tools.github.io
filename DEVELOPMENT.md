@@ -25,6 +25,7 @@ Open `http://localhost:8080` in your browser (Chrome or Edge). WebHID works over
 | --------------------- | --------------------------------------------------------- |
 | `npm run build`       | Build for development (with source maps)                  |
 | `npm run build:prod`  | Build for production (minified, optimized)                |
+| `npm test`            | Run the automated tests (`tests/`, in-memory test data only) |
 | `npm run clean`       | Clean the dist directory                                  |
 | `npm run serve`       | Serve built app over HTTP at `localhost:8080` (WebHID works on localhost)   |
 | `npm run start`       | Build and serve over HTTP at `localhost:8080`             |
