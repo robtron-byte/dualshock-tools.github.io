@@ -14,6 +14,13 @@ const bundle = await rollup({ input: 'js/business/preview.js', plugins: [nodeRes
 await bundle.write({ file: `${OUT}/app.js`, format: 'iife' });
 await bundle.close();
 
+// 3D-Ansicht der Reparatur-Anleitung
+const guide = await rollup({ input: 'js/anleitung3d/index.js', plugins: [nodeResolve()] });
+await guide.write({ file: `${OUT}/guide3d.js`, format: 'es', inlineDynamicImports: true });
+await guide.close();
+await fs.mkdir(`${OUT}/assets`, { recursive: true });
+await fs.copyFile('assets/ps5-gehaeuse.glb', `${OUT}/assets/ps5-gehaeuse.glb`);
+
 const css = sass.compile('scss/business.scss', { style: 'expanded', silenceDeprecations: ['global-builtin'] }).css;
 await fs.writeFile(`${OUT}/app.css`, css);
 

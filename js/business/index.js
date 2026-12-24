@@ -11,6 +11,7 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderControllers, openControllerForm } from './views/controllers.js';
 import { renderCustomers, openCustomerForm } from './views/customers.js';
 import { renderMoney, openTransactionForm } from './views/money.js';
+import { renderAnleitung } from './views/anleitung.js';
 import { openSettings } from './views/settings.js';
 import { openWorkshop } from './workshop.js';
 import { openSheet, toast } from './ui.js';
@@ -24,6 +25,7 @@ const VIEWS = {
   customers: { title: 'Kunden', render: renderCustomers },
   money: { title: 'Geld', render: renderMoney },
   werkstatt: { title: 'Werkstatt', render: null },
+  anleitung: { title: 'Reparatur-Anleitung', render: renderAnleitung },
 };
 
 let current = 'start';

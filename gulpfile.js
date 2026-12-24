@@ -132,6 +132,27 @@ async function scripts() {
   return Promise.resolve();
 }
 
+// 3D-Ansicht der Reparatur-Anleitung: eigenes Paket, das erst beim Öffnen geladen wird.
+// Paket und Modell bekommen eine Prüfsumme im Namen, damit nie alte Stände gemischt werden.
+async function guide3d() {
+  const hashed = async (name, ext, data) => {
+    const file = isProduction ? `${name}-${crypto.createHash('md5').update(data).digest('hex').substring(0, 8)}${ext}` : `${name}${ext}`;
+    await fs.mkdir(path.dirname(path.join(paths.dist, file)), { recursive: true });
+    await fs.writeFile(path.join(paths.dist, file), data);
+    return file;
+  };
+  const bundle = await rollup({
+    input: 'js/anleitung3d/index.js',
+    plugins: [nodeResolve(), ...(isProduction ? [rollupTerser({ format: { comments: /@license|Copyright/i } })] : [])]
+  });
+  const { output } = await bundle.generate({ format: 'es', inlineDynamicImports: true });
+  await bundle.close();
+  global.guide3d = {
+    js: await hashed('guide3d', '.js', output[0].code),
+    glb: await hashed('assets/ps5-gehaeuse', '.glb', await fs.readFile('assets/ps5-gehaeuse.glb'))
+  };
+}
+
 // CSS processing
 function styles() {
   let stream = gulp.src(paths.src.scss)
@@ -213,6 +234,12 @@ async function html() {
   htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/main.css">', '');
   htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/business.css">', '');
   htmlContent = htmlContent.replace('<link rel="stylesheet" href="css/finetune.css">', `<link rel="stylesheet" href="${cssFile}">`);
+
+  if (global.guide3d) {
+    htmlContent = htmlContent
+      .replace('data-js="guide3d.js"', `data-js="${global.guide3d.js}"`)
+      .replace('data-glb="assets/ps5-gehaeuse.glb"', `data-glb="${global.guide3d.glb}"`);
+  }
 
   // In production, inject bundled assets
   if (isProduction && global.bundledAssets) {
@@ -301,6 +328,7 @@ function assets() {
 // Watch task
 function watch() {
   gulp.watch(paths.src.js.all, scripts);
+  gulp.watch(['js/anleitung3d/**/*.js', 'assets/ps5-gehaeuse.glb'], guide3d);
   gulp.watch(paths.src.scss, styles);
   gulp.watch([paths.src.html.main, paths.src.html.templates], gulp.series(html, templates));
   gulp.watch(paths.src.lang, languages);
@@ -316,11 +344,11 @@ function dev() {
 // Build task
 const build = gulp.series(
   clean,
-  gulp.parallel(scripts, styles),
+  gulp.parallel(scripts, styles, guide3d),
   bundleAssets,
   gulp.parallel(html, templates, languages, assets)
 );
 
 // Export tasks
-export { clean, scripts, styles, bundleAssets, html, templates, languages, assets, watch, dev, build };
+export { clean, scripts, styles, guide3d, bundleAssets, html, templates, languages, assets, watch, dev, build };
 export default build;

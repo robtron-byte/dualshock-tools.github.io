@@ -260,7 +260,7 @@ html.bz-memory .bz-memory-note {
   &:active { transform: scale(.96); }
   i { font-size: 20px; }
 }
-body[data-bz-view=werkstatt] .bz-fab { display: none; }
+body[data-bz-view=werkstatt] .bz-fab, body[data-bz-view=anleitung] .bz-fab { display: none; }
 
 /* Desktop: Seitenleiste */
 @media (min-width: 900px) {
@@ -1078,3 +1078,112 @@ html.bz-kb-open {
 
 /* Vorschau (Artefakt): keine Sperre */
 html.bz-preview [data-bz-lock] { display: none !important; }
+
+/* ---------- Reparatur-Anleitung mit 3D-Ansicht ---------- */
+
+.bz-anl {
+  display: grid; gap: 16px;
+  h2 { font-size: 22px; font-weight: 600; margin: 0 0 8px; text-wrap: balance; }
+  ul, ol { padding-left: 1.25em; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .bz-card { margin: 0; }
+  .bz-link { padding: 0; }
+}
+.bz-anl-facts {
+  list-style: none; padding: 0 !important; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 14px 0 !important;
+  li { display: flex; gap: 12px; align-items: baseline; }
+  i { color: var(--bz-accent-2); width: 20px; text-align: center; }
+  strong { display: block; }
+}
+.bz-anl-warn {
+  border: 1px solid color-mix(in srgb, var(--bz-warn) 45%, transparent); background: color-mix(in srgb, var(--bz-warn) 13%, transparent);
+  border-radius: 14px; padding: 12px 16px; margin: 12px 0;
+  > strong { color: var(--bz-warn); display: flex; gap: 8px; align-items: baseline; }
+  ul { margin: 6px 0 0; }
+}
+.bz-anl-stopp {
+  border: 2px solid var(--bz-neg); border-radius: 16px; padding: 16px; background: color-mix(in srgb, var(--bz-neg) 10%, transparent);
+  > strong { font-size: 18px; color: var(--bz-neg); }
+  p { margin: 8px 0; }
+}
+.bz-anl-adult { display: inline-flex; gap: 8px; align-items: baseline; margin: 4px 0 0; font-weight: 700; color: var(--bz-neg); }
+.bz-anl-tools { color: var(--bz-muted); font-size: 14px; margin: 10px 0 0; i { margin-right: 6px; } }
+.bz-anl-text { font-size: 17px; line-height: 1.5; }
+.bz-anl-v2 { font-size: 14px; color: var(--bz-muted); }
+.bz-anl-quelle { font-size: 14px; margin: 14px 0 0; a { color: var(--bz-accent-2); font-weight: 600; } span { color: var(--bz-muted); margin-left: 6px; } }
+
+.bz-anl-stage {
+  display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); border-radius: 20px; border: 1px solid var(--bz-line);
+  background: var(--bz-solid); scroll-margin-top: 12px; outline: none;
+}
+.bz-anl-3d {
+  position: relative; min-height: 560px; overflow: hidden; border-radius: 19px 0 0 19px; background: #1c1f27;
+  [data-bs-theme=light] & { background: #dfe4ec; }
+  &.gesperrt .bz-anl-canvas { filter: blur(5px); }
+}
+.bz-anl-canvas {
+  position: absolute; inset: 0;
+  canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
+}
+.bz-anl-msg {
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 24px; color: var(--bz-muted);
+  &[hidden] { display: none; }
+  > i { font-size: 34px; margin-bottom: 10px; }
+}
+.bz-anl-ctrl {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; display: none; gap: 12px; align-items: center; padding: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bz-solid) 82%, transparent); backdrop-filter: blur(12px);
+  .bereit & { display: flex; }
+  .gesperrt & { display: none; }
+  input { flex: 1; min-width: 0; height: 32px; accent-color: var(--bz-accent); }
+}
+.bz-anl-panel { padding: 20px; display: flex; flex-direction: column; min-height: 0; }
+.bz-anl-progress {
+  height: 5px; border-radius: 9px; background: var(--bz-line); overflow: hidden; margin-bottom: 14px;
+  span { display: block; height: 100%; background: var(--bz-accent); transition: width .3s $ease; }
+}
+.bz-anl-kapitel { font-size: 13px; font-weight: 600; color: var(--bz-muted); margin: 0 0 4px; }
+.bz-anl-nav { display: flex; gap: 10px; margin-top: auto; padding-top: 18px; .bz-btn { flex: 1; } }
+
+.bz-anl-more {
+  > summary { cursor: pointer; font-size: 17px; font-weight: 600; i { color: var(--bz-accent-2); width: 26px; } }
+  &[open] > summary { margin-bottom: 10px; }
+}
+.bz-anl-werkzeug {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px 28px;
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { font-size: 15px; font-weight: 700; margin: 8px 0 4px; float: none; }
+  label { display: flex; gap: 12px; align-items: flex-start; padding: 7px 0; cursor: pointer; }
+  input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--bz-accent); }
+  strong { display: block; font-weight: 600; }
+  small { color: var(--bz-muted); }
+}
+.bz-anl-row {
+  display: flex; gap: 12px; align-items: baseline; width: 100%; min-height: 40px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--bz-line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  b { width: 28px; color: var(--bz-muted); font-variant-numeric: tabular-nums; }
+  span { flex: 1; }
+  i { color: var(--bz-neg); }
+  &:hover { background: var(--bz-surface); }
+}
+.bz-anl-mass {
+  font-size: 15px; font-weight: 700; margin: 18px 0 4px;
+  &::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--bz-pos); }
+  &.ca::before { background: var(--bz-warn); }
+  &.nein::before { background: var(--bz-neg); }
+}
+.bz-anl-more dl {
+  margin: 0;
+  div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 16px; padding: 6px 0; border-bottom: 1px solid var(--bz-line); }
+  dt { font-weight: 500; } dd { margin: 0; color: var(--bz-muted); }
+}
+.bz-anl-src { list-style: none; padding: 0 !important; a { color: var(--bz-accent-2); font-weight: 600; } small { display: block; color: var(--bz-muted); } li { margin: 10px 0 !important; } }
+
+@media (max-width: 899.98px) {
+  .bz-anl-stage { grid-template-columns: minmax(0, 1fr); }
+  .bz-anl-3d {
+    position: sticky; top: 0; z-index: 2; min-height: 0; height: 44vh; height: 44svh; border-radius: 19px 19px 0 0;
+    &.fehler { position: relative; height: auto; .bz-anl-msg { position: static; } }
+  }
+  .bz-anl-panel { padding: 16px; }
+  .bz-anl-more dl div { grid-template-columns: minmax(0, 1fr); }
+}
