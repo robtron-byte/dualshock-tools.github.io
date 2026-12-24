@@ -210,7 +210,8 @@ class DS4Controller extends BaseController {
 
   async flash(progressCallback = null) {
     try {
-      await this.nvsUnlock();
+      const unlockRes = await this.nvsUnlock();
+      if(!unlockRes.ok) throw (unlockRes.error || new Error("NVS unlock failed"));
       const lockRes = await this.nvsLock();
       if(!lockRes.ok) throw (lockRes.error || new Error("NVS lock failed"));
 

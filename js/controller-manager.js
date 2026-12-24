@@ -247,8 +247,21 @@ class ControllerManager {
   * Flash/save changes to the controller
   */
   async flash(progressCallback = null) {
-    await this._clearControllerState();
-    return this.currentController.flash(progressCallback);
+    // Forget the unsaved changes only once they are really stored: after a
+    // failure the save button must stay usable
+    let serialNumber = null;
+    try {
+      serialNumber = await this.currentController.getSerialNumber();
+    } catch (e) {
+      console.warn('Could not read serial number:', e);
+    }
+    const result = await this.currentController.flash(progressCallback);
+    if (result?.success) {
+      if (serialNumber) Storage.hasChangesState.clear(serialNumber);
+      this.has_changes_to_write = false;
+      this._updateUI();
+    }
+    return result;
   }
 
   /**
@@ -336,15 +349,9 @@ class ControllerManager {
       this.setHasChangesToWrite(true);
       return { success: true, message: l("Range calibration completed") };
     } else {
-      // Check if the error is code 3 (DS4/DS5) or codes 4/5 (DS5 Edge), which typically means 
-      // the calibration was already ended or the controller is not in range calibration mode
-      if (res?.code === 3 || res?.code === 4 || res?.code === 5) {
-        console.log("Range calibration end returned expected error code", res.code, "- treating as successful completion");
-        // This is likely not an error - the calibration may have already been completed
-        // or the user closed the window without starting calibration
-        return { success: true };
-      }
-
+      // Codes 3 (DS4) and 4/5 (DS5 Edge) mean that the controller did not confirm
+      // the calibration. The range modal only ends calibrations that were really
+      // started, so this is a failure and must not be reported as success.
       console.log("Range calibration end failed with unexpected error:", res);
       await sleep(500);
       const msg = res?.code ? (`${l("Range calibration failed")}. ${l("Error")} ${res.code}`) : (`${l("Range calibration failed")}. ${res?.error || ""}`);

@@ -40,7 +40,7 @@ const GUIDE = {
   buttons:    { name: 'Tasten',            anim: 'press',  icon: 'fa-gamepad',       todo: 'Jede Taste drücken, bis sie grün wird',           ok: 'Alle Tasten sind grün' },
   trackpad:   { name: 'Touchpad',          anim: 'swipe',  icon: 'fa-fingerprint',   todo: 'Mit einem Finger malen, mit zwei Fingern tippen, einmal drücken', ok: 'Alle Häkchen sind grün' },
   imu:        { name: 'Bewegungssensor',   anim: 'tilt',   icon: 'fa-compass',       todo: 'Controller einmal in jede Richtung drehen und kippen', ok: 'Alle Häkchen sind grün' },
-  adaptive:   { name: 'Adaptive Trigger',  anim: 'press',  icon: 'fa-hand-pointer',  todo: 'L2 und R2 ganz durchdrücken',                     ok: 'Die Trigger gehen schwer' },
+  adaptive:   { name: 'Adaptive Trigger',  anim: 'press',  icon: 'fa-hand-pointer',  todo: 'Erst nur L2 durchdrücken, dann unten auf R2 umschalten und R2 drücken. Nie beide zusammen!', ok: 'Der gewählte Trigger geht schwer' },
   haptic:     { name: 'Vibration',         anim: 'shake',  icon: 'fa-mobile-screen', todo: 'Controller in die Hand nehmen',                   ok: 'Er vibriert – erst stark, dann leicht' },
   lights:     { name: 'Licht',             anim: 'glow',   icon: 'fa-lightbulb',     todo: 'Auf den Controller schauen',                      ok: 'Licht wechselt Rot → Grün → Blau, Lämpchen blinken' },
   speaker:    { name: 'Lautsprecher',      anim: 'sound',  icon: 'fa-volume-high',   todo: 'Genau hinhören',                                  ok: 'Ein Ton kommt aus dem Controller' },

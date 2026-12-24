@@ -406,22 +406,49 @@ class DS5Controller extends BaseController {
     }
   }
 
+  /**
+   * Run a 0x80/0x81 exchange without other exchanges interleaving: a
+   * serial number lookup would otherwise steal the answers of concurrent requests.
+   */
+  withTestChannel(exchange) {
+    const result = (this.testChannel ?? Promise.resolve()).then(exchange);
+    this.testChannel = result.catch(() => {});
+    return result;
+  }
+
   async getBdAddr() {
-    await this.sendFeatureReport(0x80, [9,2]);
-    const data = await this.receiveFeatureReport(0x81);
+    const data = await this.withTestChannel(async () => {
+      await this.sendFeatureReport(0x80, [9,2]);
+      return await this.receiveFeatureReport(0x81);
+    });
     return format_mac_from_view(data, 4);
   }
 
-  async getSystemInfo(base, num, length, decode = true) {
-    await this.sendFeatureReport(128, [base,num])
-    const pcba_id = await this.receiveFeatureReport(129);
-    if(pcba_id.getUint8(1) != base || pcba_id.getUint8(2) != num || pcba_id.getUint8(3) != 2) {
-      return l("error");
-    }
-    if(decode)
-      return new TextDecoder().decode(pcba_id.buffer.slice(4, 4+length));
+  /**
+   * Run a factory test command: SET 0x80 [device, action], then poll 0x81 until it echoes
+   * [device, action, 2 (complete)]. Returns the payload, or null when the firmware ignores the
+   * command (unsupported commands never get an answer, 0x81 just stays zeroed).
+   */
+  async testCommand(device, action, length) {
+    return this.withTestChannel(() => this._testCommand(device, action, length));
+  }
 
-    return buf2hex(pcba_id.buffer.slice(4, 4+length));
+  async _testCommand(device, action, length) {
+    await this.sendFeatureReport(0x80, [device, action]);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const view = await this.receiveFeatureReport(0x81);
+      if (view.getUint8(1) === device && view.getUint8(2) === action && view.getUint8(3) === 2)
+        return view.buffer.slice(4, 4 + length);
+      await sleep(10);
+    }
+    return null;
+  }
+
+  async getSystemInfo(base, num, length, decode = true) {
+    const data = await this.testCommand(base, num, length);
+    if (!data)
+      return l("error");
+    return decode ? new TextDecoder().decode(data) : buf2hex(data);
   }
 
   async calibrateSticksBegin() {
@@ -514,8 +541,10 @@ class DS5Controller extends BaseController {
 
   async queryNvStatus() {
     try {
-      await this.sendFeatureReport(0x80, [3,3]);
-      const data = await this.receiveFeatureReport(0x81);
+      const data = await this.withTestChannel(async () => {
+        await this.sendFeatureReport(0x80, [3,3]);
+        return await this.receiveFeatureReport(0x81);
+      });
       const ret = data.getUint32(1, false);
       if (ret === 0x15010100) {
         return { device: 'ds5', status: 'pending_reboot', locked: null, code: 4, raw: ret };
@@ -576,9 +605,11 @@ class DS5Controller extends BaseController {
 
   async getInMemoryModuleData() {
     // DualSense
-    await this.sendFeatureReport(0x80, [12, 2]);
-    await sleep(100);
-    const data = await this.receiveFeatureReport(0x81);
+    const data = await this.withTestChannel(async () => {
+      await this.sendFeatureReport(0x80, [12, 2]);
+      await sleep(100);
+      return await this.receiveFeatureReport(0x81);
+    });
     const cmd = data.getUint8(0, true);
     const [p1, p2, p3] = [1, 2, 3].map(i => data.getUint8(i, true));
 
